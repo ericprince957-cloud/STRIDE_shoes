@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ShoppingBag,
@@ -15,6 +15,8 @@ import {
   Twitter,
   Facebook,
   ArrowRight,
+  Sun,
+  Moon,
 } from 'lucide-react';
 
 const products = [
@@ -97,6 +99,22 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [wishlist, setWishlist] = useState<number[]>([]);
+  const [darkMode, setDarkMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('darkMode');
+      return saved ? JSON.parse(saved) : false;
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('darkMode', JSON.stringify(darkMode));
+    if (darkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [darkMode]);
 
   const toggleWishlist = (id: number) => {
     setWishlist((prev) =>
@@ -109,9 +127,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-gray-900 font-sans">
+    <div className={`min-h-screen font-sans transition-colors duration-300 ${darkMode ? 'bg-gray-950 text-gray-100' : 'bg-white text-gray-900'}`}>
       {/* Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-lg border-b border-gray-100">
+      <nav className={`fixed top-0 left-0 right-0 z-50 backdrop-blur-lg border-b transition-colors duration-300 ${darkMode ? 'bg-gray-950/80 border-gray-800' : 'bg-white/80 border-gray-100'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             {/* Logo */}
@@ -124,19 +142,25 @@ export default function App() {
 
             {/* Desktop Nav */}
             <div className="hidden md:flex items-center gap-8">
-              <a href="#" className="text-sm font-medium hover:text-gray-600 transition">New Arrivals</a>
-              <a href="#" className="text-sm font-medium hover:text-gray-600 transition">Men</a>
-              <a href="#" className="text-sm font-medium hover:text-gray-600 transition">Women</a>
-              <a href="#" className="text-sm font-medium hover:text-gray-600 transition">Kids</a>
+              <a href="#" className={`text-sm font-medium transition ${darkMode ? 'hover:text-gray-400' : 'hover:text-gray-600'}`}>New Arrivals</a>
+              <a href="#" className={`text-sm font-medium transition ${darkMode ? 'hover:text-gray-400' : 'hover:text-gray-600'}`}>Men</a>
+              <a href="#" className={`text-sm font-medium transition ${darkMode ? 'hover:text-gray-400' : 'hover:text-gray-600'}`}>Women</a>
+              <a href="#" className={`text-sm font-medium transition ${darkMode ? 'hover:text-gray-400' : 'hover:text-gray-600'}`}>Kids</a>
               <a href="#" className="text-sm font-medium text-red-500 hover:text-red-600 transition">Sale</a>
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-4">
-              <button className="hidden md:block p-2 hover:bg-gray-100 rounded-full transition">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setDarkMode(!darkMode)}
+                className={`p-2 rounded-full transition ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}
+              >
+                {darkMode ? <Sun size={20} /> : <Moon size={20} />}
+              </button>
+              <button className={`hidden md:block p-2 rounded-full transition ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}>
                 <Search size={20} />
               </button>
-              <button className="p-2 hover:bg-gray-100 rounded-full transition relative">
+              <button className={`p-2 rounded-full transition relative ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}>
                 <Heart size={20} />
                 {wishlist.length > 0 && (
                   <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
@@ -144,7 +168,7 @@ export default function App() {
                   </span>
                 )}
               </button>
-              <button className="p-2 hover:bg-gray-100 rounded-full transition relative">
+              <button className={`p-2 rounded-full transition relative ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}>
                 <ShoppingBag size={20} />
                 {cartCount > 0 && (
                   <span className="absolute -top-1 -right-1 w-4 h-4 bg-black text-white text-xs rounded-full flex items-center justify-center">
@@ -153,7 +177,7 @@ export default function App() {
                 )}
               </button>
               <button
-                className="md:hidden p-2 hover:bg-gray-100 rounded-full transition"
+                className={`md:hidden p-2 rounded-full transition ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               >
                 {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
@@ -169,7 +193,7 @@ export default function App() {
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              className="md:hidden overflow-hidden border-t border-gray-100"
+              className={`md:hidden overflow-hidden border-t transition-colors duration-300 ${darkMode ? 'border-gray-800' : 'border-gray-100'}`}
             >
               <div className="px-4 py-4 space-y-3">
                 <a href="#" className="block text-sm font-medium py-2">New Arrivals</a>
@@ -185,7 +209,7 @@ export default function App() {
 
       {/* Hero Section */}
       <section className="pt-16">
-        <div className="relative overflow-hidden bg-gradient-to-br from-gray-50 to-gray-100">
+        <div className={`relative overflow-hidden transition-colors duration-300 ${darkMode ? 'bg-gradient-to-br from-gray-900 to-gray-800' : 'bg-gradient-to-br from-gray-50 to-gray-100'}`}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid lg:grid-cols-2 gap-8 items-center min-h-[80vh]">
               {/* Text Content */}
@@ -205,31 +229,31 @@ export default function App() {
                     The Future
                   </span>
                 </h1>
-                <p className="mt-6 text-lg text-gray-600 max-w-md">
+                <p className={`mt-6 text-lg max-w-md transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
                   Discover our latest collection of premium footwear designed for performance, comfort, and style. Engineered for those who move forward.
                 </p>
                 <div className="mt-8 flex flex-wrap gap-4">
-                  <button className="px-8 py-4 bg-black text-white font-semibold rounded-full hover:bg-gray-800 transition-all hover:scale-105 shadow-lg">
+                  <button className={`px-8 py-4 font-semibold rounded-full transition-all hover:scale-105 shadow-lg ${darkMode ? 'bg-white text-black hover:bg-gray-200' : 'bg-black text-white hover:bg-gray-800'}`}>
                     Shop Now
                   </button>
-                  <button className="px-8 py-4 border-2 border-gray-300 font-semibold rounded-full hover:border-black transition-all hover:scale-105">
+                  <button className={`px-8 py-4 border-2 font-semibold rounded-full transition-all hover:scale-105 ${darkMode ? 'border-gray-600 hover:border-white' : 'border-gray-300 hover:border-black'}`}>
                     Explore Collection
                   </button>
                 </div>
                 <div className="mt-10 flex items-center gap-8">
                   <div>
                     <p className="text-2xl font-bold">500+</p>
-                    <p className="text-sm text-gray-500">Styles Available</p>
+                    <p className={`text-sm transition-colors duration-300 ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>Styles Available</p>
                   </div>
-                  <div className="w-px h-10 bg-gray-300"></div>
+                  <div className={`w-px h-10 ${darkMode ? 'bg-gray-700' : 'bg-gray-300'}`}></div>
                   <div>
                     <p className="text-2xl font-bold">50K+</p>
-                    <p className="text-sm text-gray-500">Happy Customers</p>
+                    <p className={`text-sm transition-colors duration-300 ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>Happy Customers</p>
                   </div>
-                  <div className="w-px h-10 bg-gray-300"></div>
+                  <div className={`w-px h-10 ${darkMode ? 'bg-gray-700' : 'bg-gray-300'}`}></div>
                   <div>
                     <p className="text-2xl font-bold">4.9★</p>
-                    <p className="text-sm text-gray-500">Average Rating</p>
+                    <p className={`text-sm transition-colors duration-300 ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>Average Rating</p>
                   </div>
                 </div>
               </motion.div>
@@ -251,9 +275,9 @@ export default function App() {
                 <motion.div
                   animate={{ y: [0, -10, 0] }}
                   transition={{ repeat: Infinity, duration: 3 }}
-                  className="absolute top-10 right-10 bg-white rounded-2xl shadow-xl p-4"
+                  className={`absolute top-10 right-10 rounded-2xl shadow-xl p-4 transition-colors duration-300 ${darkMode ? 'bg-gray-800' : 'bg-white'}`}
                 >
-                  <p className="text-xs text-gray-500">Starting from</p>
+                  <p className={`text-xs transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>Starting from</p>
                   <p className="text-2xl font-bold">$129</p>
                 </motion.div>
               </motion.div>
@@ -263,7 +287,7 @@ export default function App() {
       </section>
 
       {/* Categories Section */}
-      <section className="py-20 bg-white">
+      <section className={`py-20 transition-colors duration-300 ${darkMode ? 'bg-gray-950' : 'bg-white'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -272,7 +296,7 @@ export default function App() {
             className="text-center mb-12"
           >
             <h2 className="text-3xl sm:text-4xl font-bold">Shop by Category</h2>
-            <p className="mt-3 text-gray-500">Find the perfect pair for every occasion</p>
+            <p className={`mt-3 transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>Find the perfect pair for every occasion</p>
           </motion.div>
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -299,7 +323,7 @@ export default function App() {
       </section>
 
       {/* Products Section */}
-      <section className="py-20 bg-gray-50">
+      <section className={`py-20 transition-colors duration-300 ${darkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -309,7 +333,7 @@ export default function App() {
           >
             <div>
               <h2 className="text-3xl sm:text-4xl font-bold">Trending Now</h2>
-              <p className="mt-3 text-gray-500">Our most popular picks this season</p>
+              <p className={`mt-3 transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>Our most popular picks this season</p>
             </div>
             <button className="hidden sm:flex items-center gap-2 text-sm font-semibold hover:gap-3 transition-all">
               View All <ArrowRight size={16} />
@@ -324,10 +348,10 @@ export default function App() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: index * 0.1 }}
-                className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300"
+                className={`group rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 ${darkMode ? 'bg-gray-800' : 'bg-white'}`}
               >
                 {/* Product Image */}
-                <div className="relative bg-gray-100 p-8 overflow-hidden">
+                <div className={`relative p-8 overflow-hidden transition-colors duration-300 ${darkMode ? 'bg-gray-700' : 'bg-gray-100'}`}>
                   {product.badge && (
                     <span className={`absolute top-4 left-4 px-2 py-1 text-xs font-semibold rounded-full ${
                       product.badge === 'Sale' ? 'bg-red-100 text-red-600' :
@@ -340,7 +364,7 @@ export default function App() {
                   )}
                   <button
                     onClick={() => toggleWishlist(product.id)}
-                    className="absolute top-4 right-4 p-2 bg-white rounded-full shadow-md hover:scale-110 transition-transform"
+                    className={`absolute top-4 right-4 p-2 rounded-full shadow-md hover:scale-110 transition-transform ${darkMode ? 'bg-gray-800' : 'bg-white'}`}
                   >
                     <Heart
                       size={16}
@@ -356,23 +380,23 @@ export default function App() {
 
                 {/* Product Info */}
                 <div className="p-5">
-                  <p className="text-xs text-gray-500 uppercase tracking-wide">{product.category}</p>
+                  <p className={`text-xs uppercase tracking-wide transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{product.category}</p>
                   <h3 className="mt-1 font-semibold text-lg">{product.name}</h3>
                   <div className="flex items-center gap-1 mt-2">
                     <Star size={14} className="fill-yellow-400 text-yellow-400" />
                     <span className="text-sm font-medium">{product.rating}</span>
-                    <span className="text-sm text-gray-400">({product.reviews})</span>
+                    <span className={`text-sm transition-colors duration-300 ${darkMode ? 'text-gray-500' : 'text-gray-400'}`}>({product.reviews})</span>
                   </div>
                   <div className="flex items-center justify-between mt-4">
                     <div className="flex items-center gap-2">
                       <span className="text-xl font-bold">${product.price}</span>
                       {product.originalPrice && (
-                        <span className="text-sm text-gray-400 line-through">${product.originalPrice}</span>
+                        <span className={`text-sm line-through transition-colors duration-300 ${darkMode ? 'text-gray-500' : 'text-gray-400'}`}>${product.originalPrice}</span>
                       )}
                     </div>
                     <button
                       onClick={addToCart}
-                      className="p-2.5 bg-black text-white rounded-full hover:bg-gray-800 hover:scale-110 transition-all"
+                      className={`p-2.5 rounded-full hover:scale-110 transition-all ${darkMode ? 'bg-white text-black hover:bg-gray-200' : 'bg-black text-white hover:bg-gray-800'}`}
                     >
                       <ShoppingBag size={16} />
                     </button>
@@ -385,7 +409,7 @@ export default function App() {
       </section>
 
       {/* Features Section */}
-      <section className="py-20 bg-white">
+      <section className={`py-20 transition-colors duration-300 ${darkMode ? 'bg-gray-950' : 'bg-white'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
             {[
@@ -402,11 +426,11 @@ export default function App() {
                 transition={{ delay: index * 0.1 }}
                 className="text-center p-6"
               >
-                <div className="w-14 h-14 mx-auto bg-gray-100 rounded-2xl flex items-center justify-center mb-4">
-                  <feature.icon size={24} className="text-gray-700" />
+                <div className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-4 transition-colors duration-300 ${darkMode ? 'bg-gray-800' : 'bg-gray-100'}`}>
+                  <feature.icon size={24} className={darkMode ? 'text-gray-300' : 'text-gray-700'} />
                 </div>
                 <h3 className="font-semibold text-lg">{feature.title}</h3>
-                <p className="mt-1 text-sm text-gray-500">{feature.desc}</p>
+                <p className={`mt-1 text-sm transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{feature.desc}</p>
               </motion.div>
             ))}
           </div>
@@ -414,7 +438,7 @@ export default function App() {
       </section>
 
       {/* CTA Banner */}
-      <section className="py-20">
+      <section className={`py-20 transition-colors duration-300 ${darkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
@@ -449,13 +473,13 @@ export default function App() {
       </section>
 
       {/* Footer */}
-      <footer className="bg-gray-900 text-gray-300 pt-16 pb-8">
+      <footer className={`pt-16 pb-8 transition-colors duration-300 ${darkMode ? 'bg-black text-gray-300' : 'bg-gray-900 text-gray-300'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-12 border-b border-gray-800">
             {/* Brand */}
             <div>
               <div className="flex items-center gap-2 mb-4">
-                <div className="w-8 h-8 bg-gradient-to-br from-white to-gray-400 rounded-lg flex items-center justify-center">
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${darkMode ? 'bg-gradient-to-br from-gray-200 to-gray-400' : 'bg-gradient-to-br from-white to-gray-400'}`}>
                   <span className="text-black font-bold text-sm">S</span>
                 </div>
                 <span className="text-xl font-bold text-white tracking-tight">STRIDE</span>
