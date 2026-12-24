@@ -14,8 +14,8 @@ export const STRIDE_PRODUCTS_TABLE = "products";
 export const STRIDE_CATEGORIES_TABLE = "categories";
 export const STRIDE_ORDERS_TABLE = "orders";
 export const STRIDE_SETTINGS_TABLE = "store_settings";
-export const STRIDE_PRODUCT_BUCKET = "product-images";
+export const STRIDE_PRODUCT_BUCKET = import.meta.env.VITE_APPWRITE_PRODUCT_BUCKET || "product-images";
 
 export function productImageUrl(fileId: string) {
-  return storage.getFileView({ bucketId: STRIDE_PRODUCT_BUCKET, fileId }).toString();
+  return storage.getFileView(STRIDE_PRODUCT_BUCKET, fileId);
 }
