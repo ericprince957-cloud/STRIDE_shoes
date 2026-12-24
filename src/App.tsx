@@ -6,7 +6,7 @@ import {
   Minus, Package, Plus, Search, ShoppingBag, SlidersHorizontal, UserRound, X,
   Truck, ShieldCheck, RotateCcw, MapPin, ClipboardList, Grid2X2
 } from "lucide-react";
-import { tables, Query, STRIDE_DATABASE_ID, STRIDE_PRODUCTS_TABLE, STRIDE_CATEGORIES_TABLE } from "./lib/appwrite";
+import { tables, Query, functions, STRIDE_ORDERS_FUNCTION_ID, STRIDE_DATABASE_ID, STRIDE_PRODUCTS_TABLE, STRIDE_CATEGORIES_TABLE } from "./lib/appwrite";
 
 type Product = {
   $id: string; name: string; slug?: string; description?: string; price: number;
@@ -166,12 +166,64 @@ function CartPage({cart,updateQuantity,remove}:{cart:CartLine[];updateQuantity:(
 }
 
 function CheckoutPage({cart,clearCart}:{cart:CartLine[];clearCart:()=>void}) {
-  const [details,setDetails]=useState({name:"",email:"",phone:"",address:"",city:"",state:""}); const [submitted,setSubmitted]=useState(false);
+  const [details,setDetails]=useState({name:"",email:"",phone:"",address:"",city:"",state:""});
+  const [paymentMethod,setPaymentMethod]=useState("demo");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [placed,setPlaced]=useState<any>(null);
   const subtotal=cart.reduce((n,x)=>n+x.product.price*x.quantity,0);
   const change=(key:string,value:string)=>setDetails(d=>({...d,[key]:value}));
-  const submit=(e:FormEvent)=>{e.preventDefault();const order={reference:"STR-"+Date.now().toString().slice(-8),customer:details,items:cart.map(x=>({productId:x.product.$id,name:x.product.name,quantity:x.quantity,size:x.size,color:x.color,price:x.product.price})),subtotal,createdAt:new Date().toISOString(),status:"Order request received"};const old=JSON.parse(localStorage.getItem("stride-orders")||"[]");localStorage.setItem("stride-orders",JSON.stringify([order,...old]));clearCart();setSubmitted(true);};
-  if(submitted)return <section className="mx-auto max-w-xl px-4 py-20 text-center"><div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#dfe9d9] text-[#087443]"><Check size={30}/></div><h1 className="mt-5 text-3xl font-extrabold">Order details received</h1><p className="mt-3 text-sm leading-6 opacity-60">Your order request has been saved on this device for this demo. Payment is intentionally not enabled yet.</p><Link to="/track-order" className="mt-7 inline-block rounded-full bg-[#087443] px-7 py-3.5 text-sm font-bold text-white">View order tracking</Link></section>;
-  return <section className="mx-auto max-w-5xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Almost there" title="Checkout" description="Enter your delivery details. Payment will be configured after the store owner selects a provider."/><div className="grid gap-6 lg:grid-cols-[1fr_340px]"><form onSubmit={submit} className="rounded-3xl bg-white p-5 sm:p-7"><h2 className="mb-5 text-lg font-extrabold">Delivery information</h2><div className="grid gap-4 sm:grid-cols-2">{[["name","Full name"],["email","Email address"],["phone","Phone number"],["city","City"],["state","State"]].map(([key,label])=><label key={key} className="grid gap-2 text-xs font-semibold">{label}<input required={key!=="email"} type={key==="email"?"email":"text"} value={details[key as keyof typeof details]} onChange={e=>change(key,e.target.value)} className="rounded-xl border border-black/10 bg-[#f8faf6] px-4 py-3 text-sm outline-none focus:border-[#087443]"/></label>)}<label className="grid gap-2 text-xs font-semibold sm:col-span-2">Delivery address<textarea required rows={3} value={details.address} onChange={e=>change("address",e.target.value)} className="rounded-xl border border-black/10 bg-[#f8faf6] px-4 py-3 text-sm outline-none focus:border-[#087443]"/></label></div><div className="mt-6 rounded-2xl bg-[#edf4e9] p-4 text-xs leading-5 text-[#45644c]"><b>Payment method:</b> Not selected yet. This checkout currently collects delivery details only; no payment will be processed.</div><button disabled={!cart.length} className="mt-6 w-full rounded-full bg-[#087443] px-6 py-4 text-sm font-bold text-white disabled:opacity-40">Place order request</button></form><aside className="h-fit rounded-3xl bg-white p-6"><h2 className="font-extrabold">Your order</h2>{cart.map(x=><div key={x.product.$id+x.size+x.color} className="mt-4 flex justify-between gap-3 text-sm"><span className="min-w-0">{x.product.name} × {x.quantity}<small className="block opacity-50">Size {x.size}</small></span><b className="shrink-0">{money(x.product.price*x.quantity)}</b></div>)}<div className="my-5 border-t border-black/10"/><div className="flex justify-between font-bold"><span>Total</span><span>{money(subtotal)}</span></div></aside></div></section>;
+  const submit=async(e:FormEvent)=>{
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      const execution=await functions.createExecution({
+        functionId:STRIDE_ORDERS_FUNCTION_ID,
+        body:JSON.stringify({customer:details,items:cart.map(x=>({productId:x.product.$id,quantity:x.quantity,size:x.size,color:x.color})),paymentMethod}),
+        async:false,
+        method:"POST",
+        path:"/orders"
+      });
+      const payload=JSON.parse(execution.responseBody||"{}");
+      if(execution.statusCode<200||execution.statusCode>=300||!payload.success) throw new Error(payload.error||"We could not place your order. Please try again.");
+      setPlaced(payload.order); clearCart();
+    } catch(err:any) { setError(err?.message||"Checkout is temporarily unavailable."); }
+    finally { setBusy(false); }
+  };
+  if(placed)return <section className="mx-auto max-w-xl px-4 py-20 text-center">
+    <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#dfe9d9] text-[#087443]"><Check size={30}/></div>
+    <p className="mt-5 text-xs font-bold uppercase tracking-[.2em] text-[#087443]">Order confirmed</p>
+    <h1 className="mt-2 text-3xl font-extrabold">Thank you for shopping with STRIDE</h1>
+    <p className="mt-3 text-sm leading-6 opacity-60">Your order has been saved. Payment is in demo mode and no money has been collected.</p>
+    <div className="mt-7 rounded-3xl bg-white p-6 text-left">
+      <p className="text-xs opacity-50">Your order reference</p><p className="mt-1 text-2xl font-black">{placed.orderNumber}</p>
+      <div className="mt-5 flex justify-between text-sm"><span>Order total</span><b>{money(placed.total)}</b></div>
+      <div className="mt-2 flex justify-between text-sm"><span>Payment status</span><b className="text-amber-600">Pending (demo)</b></div>
+      <div className="mt-2 flex justify-between text-sm"><span>Order status</span><b>{placed.orderStatus}</b></div>
+    </div>
+    <Link to="/track-order" className="mt-6 inline-flex rounded-full bg-[#087443] px-7 py-3.5 text-sm font-bold text-white">Track your order</Link>
+  </section>;
+  return <section className="mx-auto max-w-5xl px-4 py-9 sm:px-6">
+    <PageIntro eyebrow="Almost there" title="Guest checkout" description="No account required. Add your delivery details and place your order."/>
+    <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <form onSubmit={submit} className="rounded-3xl bg-white p-5 sm:p-7">
+        <h2 className="mb-5 text-lg font-extrabold">Delivery information</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {([["name","Full name"],["phone","Phone number"],["email","Email address"],["city","City"],["state","State"]] as const).map(([key,label])=><label key={key} className="grid gap-2 text-xs font-semibold">{label}<input required={key!=="email"} type={key==="email"?"email":"text"} value={details[key]} onChange={e=>change(key,e.target.value)} className="rounded-xl border border-black/10 bg-[#f8faf6] px-4 py-3 text-sm outline-none focus:border-[#087443]"/></label>)}
+          <label className="grid gap-2 text-xs font-semibold sm:col-span-2">Delivery address<textarea required rows={3} value={details.address} onChange={e=>change("address",e.target.value)} className="rounded-xl border border-black/10 bg-[#f8faf6] px-4 py-3 text-sm outline-none focus:border-[#087443]"/></label>
+        </div>
+        <h2 className="mb-3 mt-7 text-lg font-extrabold">Payment</h2>
+        <div className="rounded-2xl border border-[#b7d0b8] bg-[#f3f8ef] p-4">
+          <label className="flex cursor-pointer items-start gap-3"><input type="radio" name="payment" checked={paymentMethod==="demo"} onChange={()=>setPaymentMethod("demo")} className="mt-1 accent-[#087443]"/><span><b className="text-sm">Demo payment workflow</b><span className="mt-1 block text-xs leading-5 opacity-60">Payment is not connected yet. This will create an order with payment marked as pending. No charge will be made.</span></span></label>
+        </div>
+        {error&&<p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+        <button disabled={!cart.length||busy} className="mt-6 w-full rounded-full bg-[#087443] px-6 py-4 text-sm font-bold text-white disabled:opacity-40">{busy?"Placing order…":"Place order"}</button>
+      </form>
+      <aside className="h-fit rounded-3xl bg-white p-6"><h2 className="font-extrabold">Your order</h2>
+        {cart.map(x=><div key={x.product.$id+x.size+x.color} className="mt-4 flex justify-between gap-3 text-sm"><span className="min-w-0">{x.product.name} × {x.quantity}<small className="block opacity-50">Size {x.size} · {x.color}</small></span><b className="shrink-0">{money(x.product.price*x.quantity)}</b></div>)}
+        <div className="my-5 border-t border-black/10"/><div className="flex justify-between font-bold"><span>Subtotal</span><span>{money(subtotal)}</span></div><p className="mt-2 text-xs opacity-50">Delivery fee is confirmed by the store during order processing.</p>
+      </aside>
+    </div>
+  </section>;
 }
 
 function ProfilePage() {
@@ -184,9 +236,34 @@ function WishlistPage({products,toggleWish}:{products:Product[];toggleWish:(id:s
 }
 
 function TrackPage() {
-  const [reference,setReference]=useState(""); const [found,setFound]=useState<any>(null); const [error,setError]=useState("");
-  const search=(e:FormEvent)=>{e.preventDefault();const orders=JSON.parse(localStorage.getItem("stride-orders")||"[]");const match=orders.find((x:any)=>x.reference.toLowerCase()===reference.trim().toLowerCase());setFound(match||null);setError(match?"":"We couldn't find that order on this device.");};
-  return <section className="mx-auto max-w-3xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Order updates" title="Track your order" description="Enter the order reference you received after submitting your order."/><form onSubmit={search} className="flex flex-col gap-3 rounded-3xl bg-white p-5 sm:flex-row"><input required value={reference} onChange={e=>setReference(e.target.value)} placeholder="e.g. STR-12345678" className="min-w-0 flex-1 rounded-full bg-[#f4f7f1] px-5 py-3 text-sm outline-none"/><button className="rounded-full bg-[#087443] px-7 py-3 text-sm font-bold text-white">Find order</button></form>{error&&<p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}{found&&<div className="mt-5 rounded-3xl bg-white p-6"><div className="flex items-center justify-between"><div><p className="text-xs opacity-50">Order reference</p><h2 className="text-xl font-extrabold">{found.reference}</h2></div><span className="rounded-full bg-[#e4f0e2] px-3 py-1 text-xs font-bold text-[#087443]">{found.status}</span></div><p className="mt-4 text-sm opacity-60">Submitted {new Date(found.createdAt).toLocaleString()}</p><div className="mt-5 border-t border-black/10 pt-4">{found.items.map((x:any)=><div key={x.productId} className="flex justify-between py-2 text-sm"><span>{x.name} × {x.quantity}</span><b>{money(x.price*x.quantity)}</b></div>)}</div><p className="mt-4 text-xs opacity-50">This is a local demo order record. Production order tracking will use Appwrite.</p></div>}</section>;
+  const [reference,setReference]=useState(""); const [phone,setPhone]=useState("");
+  const [found,setFound]=useState<any>(null); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
+  const search=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setFound(null);setError("");
+    try {
+      const path="/track?orderNumber="+encodeURIComponent(reference.trim())+"&phone="+encodeURIComponent(phone.trim());
+      const execution=await functions.createExecution({functionId:STRIDE_ORDERS_FUNCTION_ID,body:"",async:false,method:"GET",path});
+      const payload=JSON.parse(execution.responseBody||"{}");
+      if(execution.statusCode<200||execution.statusCode>=300||!payload.success) throw new Error(payload.error||"Order not found.");
+      setFound(payload.order);
+    } catch(err:any) {setError(err?.message||"We couldn't find an order matching those details.");}
+    finally {setBusy(false);}
+  };
+  return <section className="mx-auto max-w-3xl px-4 py-9 sm:px-6">
+    <PageIntro eyebrow="Order updates" title="Track your order" description="Enter your order reference and the phone number used at checkout. No account is required."/>
+    <form onSubmit={search} className="grid gap-3 rounded-3xl bg-white p-5 sm:grid-cols-[1fr_1fr_auto]">
+      <input required value={reference} onChange={e=>setReference(e.target.value)} placeholder="Order reference (STR-…)" className="min-w-0 rounded-full bg-[#f4f7f1] px-5 py-3 text-sm outline-none"/>
+      <input required value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Checkout phone number" className="min-w-0 rounded-full bg-[#f4f7f1] px-5 py-3 text-sm outline-none"/>
+      <button disabled={busy} className="rounded-full bg-[#087443] px-7 py-3 text-sm font-bold text-white disabled:opacity-50">{busy?"Checking…":"Track order"}</button>
+    </form>
+    {error&&<p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+    {found&&<div className="mt-5 rounded-3xl bg-white p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs opacity-50">Order reference</p><h2 className="text-xl font-extrabold">{found.orderNumber}</h2></div><span className="rounded-full bg-[#e4f0e2] px-3 py-1 text-xs font-bold text-[#087443]">{found.orderStatus}</span></div>
+      <p className="mt-3 text-sm opacity-55">Placed {new Date(found.createdAt).toLocaleString()}</p>
+      <div className="mt-5 border-t border-black/10 pt-4">{(found.items||[]).map((x:any)=><div key={x.product_id} className="flex justify-between py-2 text-sm"><span>{x.name} × {x.quantity}<small className="block opacity-50">Size {x.size} · {x.color}</small></span><b>{money(x.line_total)}</b></div>)}</div>
+      <div className="mt-4 border-t border-black/10 pt-4 text-sm"><div className="flex justify-between"><span>Subtotal</span><b>{money(found.subtotal)}</b></div><div className="mt-2 flex justify-between"><span>Delivery</span><b>{money(found.deliveryFee)}</b></div><div className="mt-3 flex justify-between text-base font-extrabold"><span>Total</span><span>{money(found.total)}</span></div></div>
+      <div className="mt-5 rounded-2xl bg-[#f2f7ef] p-4 text-xs leading-5"><b>Payment:</b> {found.paymentStatus} (demo). {found.trackingNote}</div>
+    </div>}
+  </section>;
 }
 
 function EmptyState({title,body,action,label}:{title:string;body:string;action:string;label:string}) {
