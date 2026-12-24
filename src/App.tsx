@@ -31,11 +31,14 @@ function App() {
   useEffect(() => {
     const saved = localStorage.getItem("stride-theme");
     if (saved) setDark(saved === "dark");
+    const savedWish = localStorage.getItem("stride-wishlist");
+    if (savedWish) { try { setWishlist(JSON.parse(savedWish)); } catch { localStorage.removeItem("stride-wishlist"); } }
     const savedCart = localStorage.getItem("stride-cart");
     if (savedCart) { try { setCart(JSON.parse(savedCart)); } catch { localStorage.removeItem("stride-cart"); } }
   }, []);
   useEffect(() => { localStorage.setItem("stride-theme", dark ? "dark" : "light"); document.documentElement.classList.toggle("dark", dark); }, [dark]);
-  useEffect(() => { localStorage.setItem("stride-cart", JSON.stringify(cart)); }, [cart]);\n  useEffect(() => { localStorage.setItem("stride-wishlist", JSON.stringify(wishlist)); }, [wishlist]);
+  useEffect(() => { localStorage.setItem("stride-cart", JSON.stringify(cart)); }, [cart]);
+  useEffect(() => { localStorage.setItem("stride-wishlist", JSON.stringify(wishlist)); }, [wishlist]);
 
   useEffect(() => {
     let alive = true;
