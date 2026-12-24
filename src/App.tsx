@@ -1,706 +1,196 @@
-import { useState, useEffect } from 'react';
-import { tables, Query, STRIDE_DATABASE_ID, STRIDE_PRODUCTS_TABLE } from './lib/appwrite';
-import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { BrowserRouter, Routes, Route, Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  ShoppingBag,
-  Search,
-  Menu,
-  X,
-  Truck,
-  Shield,
-  RotateCcw,
-  Heart,
-  Instagram,
-  Twitter,
-  Facebook,
-  Sun,
-  Moon,
-  Package,
-  CheckCircle,
-  Clock,
-  MapPin,
-} from 'lucide-react';
+  ArrowLeft, ArrowRight, Bell, Check, ChevronDown, Filter, Heart, Home, Menu,
+  Minus, Package, Plus, Search, ShoppingBag, SlidersHorizontal, UserRound, X,
+  Truck, ShieldCheck, RotateCcw, MapPin, ClipboardList, Grid2X2
+} from "lucide-react";
+import { tables, Query, STRIDE_DATABASE_ID, STRIDE_PRODUCTS_TABLE, STRIDE_CATEGORIES_TABLE } from "./lib/appwrite";
 
-// Types
-interface TrackingStep {
-  status: string;
-  date: string;
-  completed: boolean;
-  current?: boolean;
-}
-
-interface OrderItem {
-  name: string;
-  quantity: number;
-  price: number;
-}
-
-interface Order {
-  id: string;
-  status: string;
-  orderDate: string;
-  estimatedDelivery: string;
-  items: OrderItem[];
-  tracking: TrackingStep[];
-}
-
-interface MockOrders {
-  [key: string]: Order;
-}
-
-// Mock order data - will be replaced with backend
-const mockOrders: MockOrders = {
-  'ORD-123456': {
-    id: 'ORD-123456',
-    status: 'In Transit',
-    orderDate: '2026-01-15',
-    estimatedDelivery: '2026-01-20',
-    items: [
-      { name: 'Air Velocity Pro', quantity: 1, price: 189 }
-    ],
-    tracking: [
-      { status: 'Order Placed', date: '2026-01-15 10:30 AM', completed: true },
-      { status: 'Processing', date: '2026-01-15 02:15 PM', completed: true },
-      { status: 'Shipped', date: '2026-01-16 09:00 AM', completed: true },
-      { status: 'In Transit', date: '2026-01-17 03:45 PM', completed: true, current: true },
-      { status: 'Out for Delivery', date: '', completed: false },
-      { status: 'Delivered', date: '', completed: false },
-    ]
-  },
-  'ORD-789012': {
-    id: 'ORD-789012',
-    status: 'Delivered',
-    orderDate: '2026-01-10',
-    estimatedDelivery: '2026-01-14',
-    items: [
-      { name: 'Court Dominator X', quantity: 1, price: 215 }
-    ],
-    tracking: [
-      { status: 'Order Placed', date: '2026-01-10 11:20 AM', completed: true },
-      { status: 'Processing', date: '2026-01-10 03:45 PM', completed: true },
-      { status: 'Shipped', date: '2026-01-11 08:30 AM', completed: true },
-      { status: 'In Transit', date: '2026-01-12 02:15 PM', completed: true },
-      { status: 'Out for Delivery', date: '2026-01-14 09:00 AM', completed: true },
-      { status: 'Delivered', date: '2026-01-14 04:30 PM', completed: true, current: true },
-    ]
-  }
+type Product = {
+  $id: string; name: string; slug?: string; description?: string; price: number;
+  compare_at_price?: number; category?: string; image_urls?: string; sizes?: string;
+  colors?: string; stock?: number; featured?: boolean; active?: boolean;
 };
+type CartLine = { product: Product; quantity: number; size: string; color: string };
+type Category = { $id: string; name: string; slug: string; image_url?: string; active?: boolean };
+
+const money = (value: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(value || 0);
+const imageFor = (p: Product) => p.image_urls?.split(",")[0]?.trim() || "";
+const categoryNames = ["All", "Sneakers", "Casual", "Sports", "Formal", "Sandals"];
 
 function App() {
-  const [darkMode, setDarkMode] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('darkMode');
-      return saved ? JSON.parse(saved) : false;
-    }
-    return false;
-  });
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [wishlist, setWishlist] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [dark, setDark] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem('darkMode', JSON.stringify(darkMode));
-    if (darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [darkMode]);
-
-  return (
-    <Router>
-      <div className={`min-h-screen font-sans transition-colors duration-300 ${darkMode ? 'bg-gray-950 text-gray-100' : 'bg-white text-gray-900'}`}>
-        <Layout darkMode={darkMode} setDarkMode={setDarkMode}>
-          <Routes>
-            <Route path="/" element={<HomePage darkMode={darkMode} />} />
-            <Route path="/track-order" element={<OrderTrackingPage darkMode={darkMode} />} />
-          </Routes>
-        </Layout>
-      </div>
-    </Router>
-  );
-}
-
-function Layout({ children, darkMode, setDarkMode }: { children: React.ReactNode; darkMode: boolean; setDarkMode: (value: boolean) => void }) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [cartCount] = useState(0);
-  const [wishlistCount] = useState(0);
-  const location = useLocation();
-
-  return (
-    <>
-      {/* Navigation */}
-      <nav className={`fixed top-0 left-0 right-0 z-50 backdrop-blur-lg border-b transition-colors duration-300 ${darkMode ? 'bg-gray-950/80 border-gray-800' : 'bg-white/80 border-gray-100'}`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            {/* Logo */}
-            <Link to="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-gradient-to-br from-gray-900 to-gray-600 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-sm">S</span>
-              </div>
-              <span className="text-xl font-bold tracking-tight">STRIDE</span>
-            </Link>
-
-            {/* Desktop Nav */}
-            <div className="hidden md:flex items-center gap-8">
-              <Link to="/" className={`text-sm font-medium transition ${location.pathname === '/' ? (darkMode ? 'text-white' : 'text-black') : (darkMode ? 'hover:text-gray-400' : 'hover:text-gray-600')}`}>Home</Link>
-              <Link to="/track-order" className={`text-sm font-medium transition ${location.pathname === '/track-order' ? (darkMode ? 'text-white' : 'text-black') : (darkMode ? 'hover:text-gray-400' : 'hover:text-gray-600')}`}>Track Order</Link>
-            </div>
-
-            {/* Actions */}
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setDarkMode(!darkMode)}
-                className={`p-2 rounded-full transition ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}
-              >
-                {darkMode ? <Sun size={20} /> : <Moon size={20} />}
-              </button>
-              <button className={`hidden md:block p-2 rounded-full transition ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}>
-                <Search size={20} />
-              </button>
-              <button className={`p-2 rounded-full transition relative ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}>
-                <Heart size={20} />
-                {wishlistCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
-                    {wishlistCount}
-                  </span>
-                )}
-              </button>
-              <button className={`p-2 rounded-full transition relative ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}>
-                <ShoppingBag size={20} />
-                {cartCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-black text-white text-xs rounded-full flex items-center justify-center">
-                    {cartCount}
-                  </span>
-                )}
-              </button>
-              <button
-                className={`md:hidden p-2 rounded-full transition ${darkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-100'}`}
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              >
-                {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Mobile Menu */}
-        <AnimatePresence>
-          {mobileMenuOpen && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className={`md:hidden overflow-hidden border-t transition-colors duration-300 ${darkMode ? 'border-gray-800' : 'border-gray-100'}`}
-            >
-              <div className="px-4 py-4 space-y-3">
-                <Link to="/" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium py-2">Home</Link>
-                <Link to="/track-order" onClick={() => setMobileMenuOpen(false)} className="block text-sm font-medium py-2">Track Order</Link>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </nav>
-
-      {/* Main Content */}
-      <main className="pt-16">
-        {children}
-      </main>
-
-      {/* Footer */}
-      <footer className={`pt-16 pb-8 transition-colors duration-300 ${darkMode ? 'bg-black text-gray-300' : 'bg-gray-900 text-gray-300'}`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-12 border-b border-gray-800">
-            {/* Brand */}
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${darkMode ? 'bg-gradient-to-br from-gray-200 to-gray-400' : 'bg-gradient-to-br from-white to-gray-400'}`}>
-                  <span className="text-black font-bold text-sm">S</span>
-                </div>
-                <span className="text-xl font-bold text-white tracking-tight">STRIDE</span>
-              </div>
-              <p className="text-sm text-gray-400 mb-4">
-                Premium footwear for every step of your journey. Quality, comfort, and style since 2020.
-              </p>
-              <div className="flex gap-3">
-                <a href="#" className="p-2 bg-gray-800 rounded-full hover:bg-gray-700 transition">
-                  <Instagram size={16} />
-                </a>
-                <a href="#" className="p-2 bg-gray-800 rounded-full hover:bg-gray-700 transition">
-                  <Twitter size={16} />
-                </a>
-                <a href="#" className="p-2 bg-gray-800 rounded-full hover:bg-gray-700 transition">
-                  <Facebook size={16} />
-                </a>
-              </div>
-            </div>
-
-            {/* Shop */}
-            <div>
-              <h4 className="text-white font-semibold mb-4">Shop</h4>
-              <ul className="space-y-2 text-sm">
-                <li><a href="#" className="hover:text-white transition">New Arrivals</a></li>
-                <li><a href="#" className="hover:text-white transition">Men's Shoes</a></li>
-                <li><a href="#" className="hover:text-white transition">Women's Shoes</a></li>
-                <li><a href="#" className="hover:text-white transition">Kids' Shoes</a></li>
-                <li><a href="#" className="hover:text-white transition">Sale</a></li>
-              </ul>
-            </div>
-
-            {/* Support */}
-            <div>
-              <h4 className="text-white font-semibold mb-4">Support</h4>
-              <ul className="space-y-2 text-sm">
-                <li><Link to="/track-order" className="hover:text-white transition">Track Order</Link></li>
-                <li><a href="#" className="hover:text-white transition">Help Center</a></li>
-                <li><a href="#" className="hover:text-white transition">Size Guide</a></li>
-                <li><a href="#" className="hover:text-white transition">Shipping Info</a></li>
-                <li><a href="#" className="hover:text-white transition">Returns</a></li>
-              </ul>
-            </div>
-
-            {/* Company */}
-            <div>
-              <h4 className="text-white font-semibold mb-4">Company</h4>
-              <ul className="space-y-2 text-sm">
-                <li><a href="#" className="hover:text-white transition">About Us</a></li>
-                <li><a href="#" className="hover:text-white transition">Careers</a></li>
-                <li><a href="#" className="hover:text-white transition">Sustainability</a></li>
-                <li><a href="#" className="hover:text-white transition">Press</a></li>
-                <li><a href="#" className="hover:text-white transition">Privacy Policy</a></li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-sm text-gray-500">© 2026 STRIDE. All rights reserved.</p>
-            <div className="flex gap-6 text-sm text-gray-500">
-              <a href="#" className="hover:text-white transition">Terms</a>
-              <a href="#" className="hover:text-white transition">Privacy</a>
-              <a href="#" className="hover:text-white transition">Cookies</a>
-            </div>
-          </div>
-        </div>
-      </footer>
-    </>
-  );
-}
-
-type StoreProduct = {
-  $id: string;
-  name: string;
-  description?: string;
-  price: number;
-  compare_at_price?: number;
-  category?: string;
-  image_urls?: string;
-  featured?: boolean;
-};
-
-function ProductShowcase({ darkMode }: { darkMode: boolean }) {
-  const [products, setProducts] = useState<StoreProduct[]>([]);
-  const [loadingProducts, setLoadingProducts] = useState(true);
-  const [catalogError, setCatalogError] = useState('');
+    const saved = localStorage.getItem("stride-theme");
+    if (saved) setDark(saved === "dark");
+    const savedCart = localStorage.getItem("stride-cart");
+    if (savedCart) { try { setCart(JSON.parse(savedCart)); } catch { localStorage.removeItem("stride-cart"); } }
+  }, []);
+  useEffect(() => { localStorage.setItem("stride-theme", dark ? "dark" : "light"); document.documentElement.classList.toggle("dark", dark); }, [dark]);
+  useEffect(() => { localStorage.setItem("stride-cart", JSON.stringify(cart)); }, [cart]);
 
   useEffect(() => {
-    let active = true;
-    async function loadProducts() {
+    let alive = true;
+    (async () => {
       try {
-        const result = await tables.listRows({
-          databaseId: STRIDE_DATABASE_ID,
-          tableId: STRIDE_PRODUCTS_TABLE,
-          queries: [Query.equal('active', true), Query.limit(12)]
-        });
-        if (active) setProducts((result.rows || []) as StoreProduct[]);
-      } catch (error) {
-        console.error('Unable to load the STRIDE catalogue', error);
-        if (active) setCatalogError('The catalogue is temporarily unavailable. Please try again shortly.');
-      } finally {
-        if (active) setLoadingProducts(false);
-      }
-    }
-    loadProducts();
-    return () => { active = false; };
+        const [p, c] = await Promise.all([
+          tables.listRows({ databaseId: STRIDE_DATABASE_ID, tableId: STRIDE_PRODUCTS_TABLE, queries: [Query.equal("active", true), Query.limit(100)] }),
+          tables.listRows({ databaseId: STRIDE_DATABASE_ID, tableId: STRIDE_CATEGORIES_TABLE, queries: [Query.equal("active", true), Query.limit(50)] })
+        ]);
+        if (alive) { setProducts((p.rows || []) as Product[]); setCategories((c.rows || []) as Category[]); }
+      } catch (error) { console.error("STRIDE catalogue could not load", error); }
+      finally { if (alive) setLoading(false); }
+    })();
+    return () => { alive = false; };
   }, []);
 
-  const money = (amount: number) => new Intl.NumberFormat('en-NG', {
-    style: 'currency', currency: 'NGN', maximumFractionDigits: 0
-  }).format(amount);
-
-  return (
-    <section id="products" className={`py-20 transition-colors duration-300 ${darkMode ? 'bg-gray-950' : 'bg-white'}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-10">
-          <div>
-            <p className="text-xs font-bold tracking-[0.2em] uppercase text-blue-600 mb-3">The STRIDE edit</p>
-            <h2 className="text-3xl sm:text-4xl font-bold">Shop the collection</h2>
-            <p className={`mt-2 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>Find your next favourite pair.</p>
-          </div>
-          <span className={`text-sm ${darkMode ? 'text-gray-500' : 'text-gray-400'}`}>Live catalogue</span>
-        </div>
-        {loadingProducts ? (
-          <div className="py-16 text-center text-sm text-gray-500">Loading the latest collection…</div>
-        ) : catalogError ? (
-          <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700">{catalogError}</div>
-        ) : products.length === 0 ? (
-          <div className={`rounded-3xl border border-dashed p-12 text-center ${darkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-gray-50'}`}>
-            <ShoppingBag className="mx-auto mb-4 text-gray-400" size={30} />
-            <h3 className="text-lg font-semibold">The collection is being prepared</h3>
-            <p className={`mt-2 text-sm ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>New products will appear here as soon as the store catalogue is updated.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {products.map((product) => {
-              const image = product.image_urls?.split(',')[0]?.trim();
-              return (
-                <article key={product.$id} className={`group overflow-hidden rounded-2xl border ${darkMode ? 'border-gray-800 bg-gray-900' : 'border-gray-100 bg-white'}`}>
-                  <div className={`aspect-[4/5] overflow-hidden ${darkMode ? 'bg-gray-800' : 'bg-gray-100'}`}>
-                    {image ? <img src={image} alt={product.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" /> : <div className="h-full flex items-center justify-center text-gray-400"><Package size={34} /></div>}
-                  </div>
-                  <div className="p-5">
-                    {product.category && <p className="text-xs uppercase tracking-wider text-gray-500 mb-2">{product.category}</p>}
-                    <h3 className="font-semibold text-base">{product.name}</h3>
-                    {product.description && <p className={`mt-2 text-sm line-clamp-2 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{product.description}</p>}
-                    <div className="mt-4 flex items-center gap-3">
-                      <span className="font-bold">{money(product.price)}</span>
-                      {product.compare_at_price && product.compare_at_price > product.price && <span className="text-sm text-gray-400 line-through">{money(product.compare_at_price)}</span>}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function HomePage({ darkMode }) {
-  return (
-    <>
-      {/* Hero Section */}
-      <section className="pt-16">
-        <div className={`relative overflow-hidden transition-colors duration-300 ${darkMode ? 'bg-gradient-to-br from-gray-900 to-gray-800' : 'bg-gradient-to-br from-gray-50 to-gray-100'}`}>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid lg:grid-cols-2 gap-8 items-center min-h-[80vh]">
-              {/* Text Content */}
-              <motion.div
-                initial={{ opacity: 0, x: -50 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.8 }}
-                className="py-12 lg:py-0"
-              >
-                <span className="inline-block px-3 py-1 bg-black text-white text-xs font-semibold rounded-full mb-4">
-                  NEW COLLECTION 2026
-                </span>
-                <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black leading-tight tracking-tight">
-                  Step Into
-                  <br />
-                  <span className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-                    The Future
-                  </span>
-                </h1>
-                <p className={`mt-6 text-lg max-w-md transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                  Discover our latest collection of premium footwear designed for performance, comfort, and style. Engineered for those who move forward.
-                </p>
-                <div className="mt-8 flex flex-wrap gap-4">
-                  <button className={`px-8 py-4 font-semibold rounded-full transition-all hover:scale-105 shadow-lg ${darkMode ? 'bg-white text-black hover:bg-gray-200' : 'bg-black text-white hover:bg-gray-800'}`}>
-                    Shop Now
-                  </button>
-                  <button className={`px-8 py-4 border-2 font-semibold rounded-full transition-all hover:scale-105 ${darkMode ? 'border-gray-600 hover:border-white' : 'border-gray-300 hover:border-black'}`}>
-                    Explore Collection
-                  </button>
-                </div>
-                <div className="mt-10 flex items-center gap-8">
-                  <div>
-                    <p className="text-2xl font-bold">500+</p>
-                    <p className={`text-sm transition-colors duration-300 ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>Styles Available</p>
-                  </div>
-                  <div className={`w-px h-10 ${darkMode ? 'bg-gray-700' : 'bg-gray-300'}`}></div>
-                  <div>
-                    <p className="text-2xl font-bold">50K+</p>
-                    <p className={`text-sm transition-colors duration-300 ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>Happy Customers</p>
-                  </div>
-                  <div className={`w-px h-10 ${darkMode ? 'bg-gray-700' : 'bg-gray-300'}`}></div>
-                  <div>
-                    <p className="text-2xl font-bold">4.9★</p>
-                    <p className={`text-sm transition-colors duration-300 ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>Average Rating</p>
-                  </div>
-                </div>
-              </motion.div>
-
-              {/* Hero Image */}
-              <motion.div
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.8, delay: 0.2 }}
-                className="relative"
-              >
-                <div className="absolute inset-0 bg-gradient-to-br from-blue-200/30 to-purple-200/30 rounded-full blur-3xl"></div>
-                <img
-                  src="https://image.qwenlm.ai/generated-images/7beac4b1-d598-41cc-aee4-5d41726ff4a5/_result.png"
-                  alt="Featured Shoe"
-                  className="relative w-full max-w-lg mx-auto drop-shadow-2xl hover:scale-105 transition-transform duration-500"
-                />
-                {/* Floating price tag */}
-                <motion.div
-                  animate={{ y: [0, -10, 0] }}
-                  transition={{ repeat: Infinity, duration: 3 }}
-                  className={`absolute top-10 right-10 rounded-2xl shadow-xl p-4 transition-colors duration-300 ${darkMode ? 'bg-gray-800' : 'bg-white'}`}
-                >
-                  <p className={`text-xs transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>Starting from</p>
-                  <p className="text-2xl font-bold">$129</p>
-                </motion.div>
-              </motion.div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section className={`py-20 transition-colors duration-300 ${darkMode ? 'bg-gray-950' : 'bg-white'}`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            {[
-              { icon: Truck, title: 'Free Shipping', desc: 'On orders over $100' },
-              { icon: Shield, title: 'Secure Payment', desc: '100% secure checkout' },
-              { icon: RotateCcw, title: 'Easy Returns', desc: '30-day return policy' },
-              { icon: Package, title: 'Order Tracking', desc: 'Real-time updates' },
-            ].map((feature, index) => (
-              <motion.div
-                key={feature.title}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: index * 0.1 }}
-                className="text-center p-6"
-              >
-                <div className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-4 transition-colors duration-300 ${darkMode ? 'bg-gray-800' : 'bg-gray-100'}`}>
-                  <feature.icon size={24} className={darkMode ? 'text-gray-300' : 'text-gray-700'} />
-                </div>
-                <h3 className="font-semibold text-lg">{feature.title}</h3>
-                <p className={`mt-1 text-sm transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{feature.desc}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <ProductShowcase darkMode={darkMode} />
-
-      {/* CTA Banner */}
-      <section className={`py-20 transition-colors duration-300 ${darkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-            className="relative bg-gradient-to-br from-gray-900 to-black rounded-3xl overflow-hidden p-12 sm:p-16"
-          >
-            <div className="absolute inset-0 opacity-20">
-              <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500 rounded-full blur-3xl"></div>
-              <div className="absolute bottom-0 left-0 w-96 h-96 bg-purple-500 rounded-full blur-3xl"></div>
-            </div>
-            <div className="relative z-10 max-w-xl">
-              <h2 className="text-3xl sm:text-5xl font-bold text-white leading-tight">
-                Get 20% Off Your First Order
-              </h2>
-              <p className="mt-4 text-gray-300 text-lg">
-                Sign up for our newsletter and receive an exclusive discount code for your first purchase.
-              </p>
-              <div className="mt-8 flex flex-col sm:flex-row gap-3">
-                <input
-                  type="email"
-                  placeholder="Enter your email"
-                  className="flex-1 px-5 py-4 bg-white/10 border border-white/20 rounded-full text-white placeholder-gray-400 focus:outline-none focus:border-white/50 transition"
-                />
-                <button className="px-8 py-4 bg-white text-black font-semibold rounded-full hover:bg-gray-100 transition-all hover:scale-105">
-                  Subscribe
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-    </>
-  );
-}
-
-function OrderTrackingPage({ darkMode }) {
-  const [orderId, setOrderId] = useState('');
-  const [order, setOrder] = useState(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  const handleTrackOrder = (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    setOrder(null);
-
-    // Simulate API call
-    setTimeout(() => {
-      const foundOrder = mockOrders[orderId.toUpperCase()];
-      if (foundOrder) {
-        setOrder(foundOrder);
-      } else {
-        setError('Order not found. Please check your order ID and try again.');
-      }
-      setLoading(false);
-    }, 1000);
+  const addToCart = (product: Product, size = "M", color = "Default") => {
+    setCart(current => {
+      const found = current.find(x => x.product.$id === product.$id && x.size === size && x.color === color);
+      return found ? current.map(x => x === found ? { ...x, quantity: x.quantity + 1 } : x) : [...current, { product, quantity: 1, size, color }];
+    });
   };
+  const updateQuantity = (id: string, size: string, color: string, delta: number) => setCart(current => current.map(x => x.product.$id === id && x.size === size && x.color === color ? { ...x, quantity: Math.max(1, x.quantity + delta) } : x));
+  const removeFromCart = (id: string, size: string, color: string) => setCart(current => current.filter(x => !(x.product.$id === id && x.size === size && x.color === color)));
+  const toggleWish = (id: string) => setWishlist(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
+  const count = cart.reduce((n, x) => n + x.quantity, 0);
 
   return (
-    <section className={`py-12 min-h-screen transition-colors duration-300 ${darkMode ? 'bg-gray-950' : 'bg-gray-50'}`}>
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-12"
-        >
-          <h1 className="text-4xl sm:text-5xl font-bold mb-4">Track Your Order</h1>
-          <p className={`text-lg transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-            Enter your order ID to see the latest status
-          </p>
-        </motion.div>
-
-        {/* Search Form */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className={`rounded-2xl p-8 mb-8 transition-colors duration-300 ${darkMode ? 'bg-gray-900' : 'bg-white'} shadow-lg`}
-        >
-          <form onSubmit={handleTrackOrder} className="flex flex-col sm:flex-row gap-4">
-            <input
-              type="text"
-              value={orderId}
-              onChange={(e) => setOrderId(e.target.value)}
-              placeholder="Enter Order ID (e.g., ORD-123456)"
-              className={`flex-1 px-5 py-4 border rounded-xl focus:outline-none focus:ring-2 transition-colors duration-300 ${
-                darkMode 
-                  ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-500 focus:ring-white' 
-                  : 'bg-white border-gray-300 text-gray-900 placeholder-gray-400 focus:ring-black'
-              }`}
-            />
-            <button
-              type="submit"
-              disabled={loading || !orderId}
-              className={`px-8 py-4 font-semibold rounded-xl transition-all hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 ${
-                darkMode ? 'bg-white text-black hover:bg-gray-200' : 'bg-black text-white hover:bg-gray-800'
-              }`}
-            >
-              {loading ? 'Tracking...' : 'Track Order'}
-            </button>
-          </form>
-          <p className={`mt-4 text-sm transition-colors duration-300 ${darkMode ? 'text-gray-500' : 'text-gray-500'}`}>
-            Demo order IDs: ORD-123456, ORD-789012
-          </p>
-        </motion.div>
-
-        {/* Error Message */}
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`rounded-2xl p-6 mb-8 transition-colors duration-300 ${darkMode ? 'bg-red-900/20 border-red-800' : 'bg-red-50 border-red-200'} border`}
-          >
-            <p className={darkMode ? 'text-red-400' : 'text-red-600'}>{error}</p>
-          </motion.div>
-        )}
-
-        {/* Order Details */}
-        {order && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="space-y-6"
-          >
-            {/* Order Summary */}
-            <div className={`rounded-2xl p-8 transition-colors duration-300 ${darkMode ? 'bg-gray-900' : 'bg-white'} shadow-lg`}>
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-                <div>
-                  <h2 className="text-2xl font-bold mb-2">Order #{order.id}</h2>
-                  <p className={`text-sm transition-colors duration-300 ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                    Placed on {new Date(order.orderDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
-                  </p>
-                </div>
-                <div className={`px-4 py-2 rounded-full font-semibold ${
-                  order.status === 'Delivered' 
-                    ? 'bg-green-100 text-green-700' 
-                    : order.status === 'In Transit'
-                    ? 'bg-blue-100 text-blue-700'
-                    : 'bg-yellow-100 text-yellow-700'
-                }`}>
-                  {order.status}
-                </div>
-              </div>
-
-              <div className={`pt-6 border-t ${darkMode ? 'border-gray-800' : 'border-gray-200'}`}>
-                <h3 className="font-semibold mb-4">Items</h3>
-                {order.items.map((item, index) => (
-                  <div key={index} className="flex justify-between items-center py-2">
-                    <span>{item.name} × {item.quantity}</span>
-                    <span className="font-semibold">${item.price}</span>
-                  </div>
-                ))}
-                <div className={`mt-4 pt-4 border-t ${darkMode ? 'border-gray-800' : 'border-gray-200'}`}>
-                  <div className="flex justify-between items-center">
-                    <span className="font-semibold">Estimated Delivery</span>
-                    <span className="font-semibold">
-                      {new Date(order.estimatedDelivery).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Tracking Timeline */}
-            <div className={`rounded-2xl p-8 transition-colors duration-300 ${darkMode ? 'bg-gray-900' : 'bg-white'} shadow-lg`}>
-              <h3 className="text-xl font-bold mb-6">Tracking History</h3>
-              <div className="space-y-0">
-                {order.tracking.map((step, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.1 }}
-                    className="flex gap-4"
-                  >
-                    <div className="flex flex-col items-center">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
-                        step.completed
-                          ? step.current
-                            ? 'bg-blue-500 text-white'
-                            : 'bg-green-500 text-white'
-                          : darkMode ? 'bg-gray-800 text-gray-600' : 'bg-gray-200 text-gray-400'
-                      }`}>
-                        {step.completed ? <CheckCircle size={20} /> : <Clock size={20} />}
-                      </div>
-                      {index < order.tracking.length - 1 && (
-                        <div className={`w-0.5 h-12 ${
-                          step.completed ? 'bg-green-500' : darkMode ? 'bg-gray-800' : 'bg-gray-200'
-                        }`}></div>
-                      )}
-                    </div>
-                    <div className="flex-1 pb-8">
-                      <p className={`font-semibold ${step.completed ? '' : darkMode ? 'text-gray-500' : 'text-gray-400'}`}>
-                        {step.status}
-                      </p>
-                      {step.date && (
-                        <p className={`text-sm mt-1 ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
-                          {step.date}
-                        </p>
-                      )}
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          </motion.div>
-        )}
+    <BrowserRouter>
+      <div className={`min-h-screen font-sans ${dark ? "bg-[#101810] text-white" : "bg-[#f5f7f2] text-[#17251b]"}`}>
+        <StoreHeader dark={dark} setDark={setDark} cartCount={count} />
+        <main className="pb-24 md:pb-8">
+          <Routes>
+            <Route path="/" element={<HomePage products={products} loading={loading} wishlist={wishlist} toggleWish={toggleWish} />} />
+            <Route path="/shop" element={<ShopPage products={products} loading={loading} addToCart={addToCart} wishlist={wishlist} toggleWish={toggleWish} />} />
+            <Route path="/categories" element={<CategoriesPage categories={categories} products={products} />} />
+            <Route path="/category/:slug" element={<ShopPage products={products} loading={loading} addToCart={addToCart} wishlist={wishlist} toggleWish={toggleWish} />} />
+            <Route path="/product/:id" element={<ProductPage products={products} addToCart={addToCart} wishlist={wishlist} toggleWish={toggleWish} />} />
+            <Route path="/cart" element={<CartPage cart={cart} updateQuantity={updateQuantity} remove={removeFromCart} />} />
+            <Route path="/checkout" element={<CheckoutPage cart={cart} clearCart={() => setCart([])} />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/wishlist" element={<WishlistPage products={products.filter(p => wishlist.includes(p.$id))} toggleWish={toggleWish} />} />
+            <Route path="/track-order" element={<TrackPage />} />
+          </Routes>
+        </main>
+        <StoreFooter />
+        <MobileNav count={count} />
       </div>
-    </section>
+    </BrowserRouter>
   );
+}
+
+function StoreHeader({ dark, setDark, cartCount }: { dark: boolean; setDark: (v: boolean) => void; cartCount: number }) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const navigate = useNavigate();
+  const location = useLocation();
+  return <header className={`sticky top-0 z-40 border-b backdrop-blur-xl ${dark ? "bg-[#101810]/90 border-white/10" : "bg-white/90 border-[#e5ebe1]"}`}>
+    <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between px-4 sm:px-6">
+      <Link to="/" className="flex items-center gap-2.5"><span className="grid h-9 w-9 place-items-center rounded-full bg-[#087443] text-white font-black">S</span><span className="text-xl font-extrabold tracking-[.13em]">STRIDE</span></Link>
+      <nav className="hidden items-center gap-8 md:flex">
+        {[[ "/", "Home"], ["/shop", "Shop"], ["/categories", "Categories"], ["/track-order", "Track order"]].map(([to, label]) => <Link key={to} to={to} className={`text-sm font-semibold ${location.pathname === to ? "text-[#087443]" : "opacity-70 hover:opacity-100"}`}>{label}</Link>)}
+      </nav>
+      <div className="flex items-center gap-1.5">
+        <button aria-label="Search" onClick={() => setSearchOpen(v => !v)} className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5"><Search size={19}/></button>
+        <button aria-label="Wishlist" onClick={() => navigate("/wishlist")} className="hidden h-10 w-10 place-items-center rounded-full hover:bg-black/5 sm:grid"><Heart size={19}/></button>
+        <button aria-label="Profile" onClick={() => navigate("/profile")} className="hidden h-10 w-10 place-items-center rounded-full hover:bg-black/5 sm:grid"><UserRound size={19}/></button>
+        <button aria-label="Cart" onClick={() => navigate("/cart")} className="relative grid h-10 w-10 place-items-center rounded-full hover:bg-black/5"><ShoppingBag size={19}/>{cartCount > 0 && <span className="absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-[#087443] px-1 text-[10px] text-white">{cartCount}</span>}</button>
+        <button aria-label="Toggle theme" onClick={() => setDark(!dark)} className="ml-1 rounded-full border border-current/10 px-3 py-2 text-xs font-semibold">{dark ? "Light" : "Dark"}</button>
+      </div>
+    </div>
+    <AnimatePresence>{searchOpen && <motion.form initial={{height:0,opacity:0}} animate={{height:"auto",opacity:1}} exit={{height:0,opacity:0}} onSubmit={e => {e.preventDefault(); navigate("/shop?q="+encodeURIComponent(search)); setSearchOpen(false);}} className="overflow-hidden border-t border-black/5 px-4 py-3"><div className="mx-auto flex max-w-3xl gap-2"><input autoFocus value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search footwear…" className="min-w-0 flex-1 rounded-full bg-black/5 px-5 py-3 text-sm outline-none"/><button className="rounded-full bg-[#087443] px-6 text-sm font-semibold text-white">Search</button></div></motion.form>}</AnimatePresence>
+  </header>;
+}
+
+function MobileNav({ count }: { count: number }) {
+  const location = useLocation();
+  const links = [{to:"/",label:"Home",icon:Home},{to:"/shop",label:"Shop",icon:ShoppingBag},{to:"/categories",label:"Categories",icon:Grid2X2},{to:"/profile",label:"Profile",icon:UserRound},{to:"/cart",label:"Cart",icon:ShoppingBag}];
+  return <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-[#e2e9df] bg-white/95 px-2 py-2 pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur-lg md:hidden">{links.map(x=><Link key={x.to} to={x.to} className={`relative flex flex-col items-center gap-1 py-1 text-[10px] font-semibold ${location.pathname===x.to?"text-[#087443]":"text-[#718075"}`}><x.icon size={20}/>{x.label}{x.to==="/cart"&&count>0&&<span className="absolute right-5 top-0 h-4 min-w-4 rounded-full bg-[#087443] px-1 text-center text-[9px] text-white">{count}</span>}</Link>)}</nav>;
+}
+
+function StoreFooter() {
+  return <footer className="mt-16 bg-[#12271b] py-12 text-white"><div className="mx-auto grid max-w-7xl gap-8 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4"><div><div className="text-xl font-black tracking-[.15em]">STRIDE</div><p className="mt-3 max-w-xs text-sm leading-6 text-white/60">Move with confidence. Discover footwear made for every part of your journey.</p></div><div><h4 className="font-bold">Explore</h4><div className="mt-3 grid gap-2 text-sm text-white/65"><Link to="/shop">Shop all</Link><Link to="/categories">Categories</Link><Link to="/wishlist">Wishlist</Link></div></div><div><h4 className="font-bold">Your order</h4><div className="mt-3 grid gap-2 text-sm text-white/65"><Link to="/cart">Shopping cart</Link><Link to="/checkout">Checkout</Link><Link to="/track-order">Track order</Link></div></div><div><h4 className="font-bold">Customer care</h4><p className="mt-3 text-sm leading-6 text-white/65">Questions about sizing, delivery or an order? Our store team will be happy to help.</p></div></div><div className="mx-auto mt-10 max-w-7xl border-t border-white/10 px-4 pt-6 text-xs text-white/40 sm:px-6">© 2026 STRIDE. All rights reserved.</div></footer>;
+}
+
+function PageIntro({ eyebrow, title, description }: { eyebrow: string; title: string; description?: string }) {
+  return <div className="mb-8"><p className="mb-2 text-xs font-bold uppercase tracking-[.2em] text-[#087443]">{eyebrow}</p><h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>{description&&<p className="mt-2 max-w-xl text-sm leading-6 opacity-60">{description}</p>}</div>;
+}
+
+function ProductCard({ product, wished, toggleWish }: { product: Product; wished: boolean; toggleWish: (id:string)=>void }) {
+  return <article className="group min-w-0"><div className="relative overflow-hidden rounded-[22px] bg-[#e7eee2]"><Link to={`/product/${product.$id}`} className="block aspect-[4/4.6]">{imageFor(product)?<img src={imageFor(product)} alt={product.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/>:<div className="grid h-full place-items-center text-[#81917f]"><Package size={42}/></div>}</Link><button aria-label="Toggle wishlist" onClick={()=>toggleWish(product.$id)} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white text-[#153522] shadow-sm"><Heart size={17} fill={wished?"#087443":"none"} className={wished?"text-[#087443]":""}/></button>{product.featured&&<span className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#087443]">Featured</span>}</div><Link to={`/product/${product.$id}`} className="mt-3 block"><h3 className="font-semibold">{product.name}</h3><div className="mt-1 flex items-center gap-2"><span className="font-bold">{money(product.price)}</span>{product.compare_at_price&&<span className="text-xs opacity-40 line-through">{money(product.compare_at_price)}</span>}</div></Link></article>;
+}
+
+function HomePage({ products, loading, wishlist, toggleWish }: { products:Product[]; loading:boolean; wishlist:string[]; toggleWish:(id:string)=>void }) {
+  const featured = products.filter(p=>p.featured).slice(0,4);
+  const shown = featured.length ? featured : products.slice(0,4);
+  return <div>
+    <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 sm:pt-8"><div className="overflow-hidden rounded-[30px] bg-[#dfe9d9]"><div className="grid items-center gap-6 px-6 py-9 sm:px-12 sm:py-14 lg:grid-cols-[1fr_.9fr]"><div><span className="inline-flex rounded-full bg-white/80 px-3 py-1.5 text-[10px] font-bold tracking-[.18em] text-[#087443]">THE NEW SEASON EDIT</span><h1 className="mt-5 max-w-xl text-4xl font-black leading-[1.08] tracking-tight text-[#173321] sm:text-6xl">Find your stride.<br/><span className="text-[#087443]">Own every step.</span></h1><p className="mt-4 max-w-md text-sm leading-6 text-[#536b59] sm:text-base">Everyday essentials and standout footwear, selected for comfort, quality and confidence.</p><div className="mt-7 flex flex-wrap gap-3"><Link to="/shop" className="inline-flex items-center gap-2 rounded-full bg-[#087443] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#087443]/15">Shop collection <ArrowRight size={16}/></Link><Link to="/categories" className="rounded-full border border-[#9db39e] px-6 py-3.5 text-sm font-bold text-[#244a31]">Browse categories</Link></div><div className="mt-8 flex gap-7 text-xs text-[#617565]"><span><b className="block text-xl text-[#173321]">New</b> arrivals</span><span><b className="block text-xl text-[#173321]">Easy</b> shopping</span><span><b className="block text-xl text-[#173321]">Your</b> style</span></div></div><div className="relative mx-auto w-full max-w-md"><div className="aspect-square overflow-hidden rounded-[26px] bg-[#c8d8c1]">{shown[0]&&imageFor(shown[0])?<img src={imageFor(shown[0])} alt={shown[0].name} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center text-[#829780]"><ShoppingBag size={76} strokeWidth={1}/></div>}</div><div className="absolute -bottom-3 -left-3 rounded-2xl bg-white px-4 py-3 shadow-xl"><p className="text-[10px] uppercase tracking-widest text-[#829080]">Explore the collection</p><p className="font-bold text-[#173321]">Made to move</p></div></div></div></div></section>
+    <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6"><div className="mb-6 flex items-end justify-between"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#087443]">Discover</p><h2 className="mt-2 text-2xl font-extrabold sm:text-3xl">Shop by category</h2></div><Link to="/categories" className="text-sm font-bold text-[#087443]">View all <ArrowRight className="ml-1 inline" size={15}/></Link></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{["Sneakers","Casual","Sports","Formal"].map((c,i)=><Link key={c} to={`/category/${c.toLowerCase()}`} className="rounded-2xl bg-[#e6eee2] p-5 text-[#23432c] transition hover:-translate-y-1"><span className="text-[10px] font-bold uppercase tracking-widest text-[#6e8b70]">0{i+1}</span><h3 className="mt-6 text-lg font-bold">{c}</h3><span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold">Explore <ArrowRight size={13}/></span></Link>)}</div></section>
+    <section className="mx-auto max-w-7xl px-4 pb-8 sm:px-6"><div className="mb-6 flex items-end justify-between"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#087443]">Picked for you</p><h2 className="mt-2 text-2xl font-extrabold sm:text-3xl">Featured collection</h2></div><Link to="/shop" className="text-sm font-bold text-[#087443]">Shop all <ArrowRight className="ml-1 inline" size={15}/></Link></div>{loading?<div className="py-16 text-center text-sm opacity-50">Loading collection…</div>:shown.length?<div className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-6">{shown.map(p=><ProductCard key={p.$id} product={p} wished={wishlist.includes(p.$id)} toggleWish={toggleWish}/>)}</div>:<EmptyState title="Your collection is being prepared" body="Products added by the store owner will appear here." action="/shop" label="Explore shop"/>}</section>
+    <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><div className="grid gap-3 sm:grid-cols-3">{[{icon:Truck,title:"Delivery options",body:"Delivery details shown before you place an order."},{icon:ShieldCheck,title:"Shop with confidence",body:"Your order information stays connected to your order."},{icon:RotateCcw,title:"Customer support",body:"Help is available if you need assistance."}].map(x=><div key={x.title} className="flex gap-4 rounded-2xl bg-white p-5"><x.icon className="shrink-0 text-[#087443]" size={22}/><div><h3 className="text-sm font-bold">{x.title}</h3><p className="mt-1 text-xs leading-5 opacity-55">{x.body}</p></div></div>)}</div></section>
+  </div>;
+}
+
+function ShopPage({ products, loading, addToCart, wishlist, toggleWish }: {products:Product[];loading:boolean;addToCart:(p:Product,s?:string,c?:string)=>void;wishlist:string[];toggleWish:(id:string)=>void}) {
+  const {slug}=useParams(); const location=useLocation(); const [search,setSearch]=useState(new URLSearchParams(location.search).get("q")||""); const [sort,setSort]=useState("featured");
+  const filtered=useMemo(()=>products.filter(p=>(!slug||p.category?.toLowerCase()===slug.toLowerCase()||slug==="all")&&(`${p.name} ${p.description} ${p.category}`.toLowerCase().includes(search.toLowerCase()))),[products,slug,search]);
+  const sorted=[...filtered].sort((a,b)=>sort==="low"?a.price-b.price:sort==="high"?b.price-a.price:sort==="name"?a.name.localeCompare(b.name):(Number(b.featured)-Number(a.featured)));
+  return <section className="mx-auto max-w-7xl px-4 py-9 sm:px-6"><PageIntro eyebrow="The collection" title={slug?slug.charAt(0).toUpperCase()+slug.slice(1):"Shop all"} description="Browse the collection and find the pair that fits your style."/><div className="mb-6 flex flex-col gap-3 sm:flex-row"><div className="flex flex-1 items-center gap-2 rounded-full bg-white px-4 py-3"><Search size={17} className="opacity-40"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products…" className="w-full bg-transparent text-sm outline-none"/></div><div className="flex items-center gap-2 rounded-full bg-white px-4 py-3"><SlidersHorizontal size={16} className="opacity-50"/><select value={sort} onChange={e=>setSort(e.target.value)} className="bg-transparent text-sm outline-none"><option value="featured">Featured first</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="name">Name</option></select></div></div>{loading?<div className="py-16 text-center opacity-50">Loading products…</div>:sorted.length?<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 sm:gap-6">{sorted.map(p=><ProductCard key={p.$id} product={p} wished={wishlist.includes(p.$id)} toggleWish={toggleWish}/>)}</div>:<EmptyState title="No products found" body="Try another search or check back when new products are added." action="/categories" label="Browse categories"/>}</section>;
+}
+
+function CategoriesPage({categories,products}:{categories:Category[];products:Product[]}) {
+  const list=categories.length?categories:categoryNames.slice(1).map((name,i)=>({$id:String(i),name,slug:name.toLowerCase()}));
+  return <section className="mx-auto max-w-7xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Explore" title="Categories" description="Find exactly what you're looking for."/><div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{list.map(c=>{const p=products.find(x=>x.category?.toLowerCase()===c.name.toLowerCase());return <Link key={c.$id} to={`/category/${c.slug}`} className="group overflow-hidden rounded-3xl bg-[#e4ecdf]"><div className="aspect-[4/3] bg-[#d2dfcd]">{c.image_url?<img src={c.image_url} alt={c.name} className="h-full w-full object-cover"/>:p&&imageFor(p)?<img src={imageFor(p)} alt={c.name} className="h-full w-full object-cover transition group-hover:scale-105"/>:<div className="grid h-full place-items-center text-[#829780]"><Grid2X2 size={35}/></div>}</div><div className="flex items-center justify-between p-4 text-[#193a25]"><div><h3 className="font-bold">{c.name}</h3><p className="mt-1 text-xs opacity-60">{products.filter(x=>x.category?.toLowerCase()===c.name.toLowerCase()).length} products</p></div><ArrowRight size={18}/></div></Link>})}</div></section>;
+}
+
+function ProductPage({products,addToCart,wishlist,toggleWish}:{products:Product[];addToCart:(p:Product,s?:string,c?:string)=>void;wishlist:string[];toggleWish:(id:string)=>void}) {
+  const {id}=useParams(); const navigate=useNavigate(); const p=products.find(x=>x.$id===id); const [size,setSize]=useState("M"); const [color,setColor]=useState("Default"); const [added,setAdded]=useState(false);
+  if(!p) return <section className="mx-auto max-w-4xl px-4 py-20 text-center"><PageIntro eyebrow="Product" title="Product not found"/><Link to="/shop" className="rounded-full bg-[#087443] px-6 py-3 text-white">Back to shop</Link></section>;
+  const sizes=p.sizes?.split(",").map(x=>x.trim()).filter(Boolean)||["XS","S","M","L","XL","XXL"];
+  const colors=p.colors?.split(",").map(x=>x.trim()).filter(Boolean)||["Default"];
+  return <section className="mx-auto max-w-6xl px-4 py-7 sm:px-6"><button onClick={()=>navigate(-1)} className="mb-5 inline-flex items-center gap-2 text-sm font-semibold opacity-60"><ArrowLeft size={16}/> Back</button><div className="grid gap-7 md:grid-cols-2"><div className="overflow-hidden rounded-[28px] bg-[#e4ecdf]">{imageFor(p)?<img src={imageFor(p)} alt={p.name} className="aspect-square w-full object-cover"/>:<div className="grid aspect-square place-items-center text-[#829780]"><Package size={60}/></div>}</div><div className="py-2"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#087443]">{p.category||"Collection"}</p><h1 className="mt-2 text-3xl font-extrabold">{p.name}</h1></div><button onClick={()=>toggleWish(p.$id)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white"><Heart size={19} fill={wishlist.includes(p.$id)?"#087443":"none"} className={wishlist.includes(p.$id)?"text-[#087443]":""}/></button></div><p className="mt-4 text-2xl font-extrabold">{money(p.price)}</p>{p.compare_at_price&&<p className="text-sm opacity-45 line-through">{money(p.compare_at_price)}</p>}<p className="mt-5 text-sm leading-7 opacity-65">{p.description||"A considered addition to your everyday rotation. Select your preferred size and colour before adding it to your bag."}</p><div className="mt-7"><div className="mb-3 flex justify-between"><h3 className="text-sm font-bold">Select size</h3><button className="text-xs font-semibold text-[#087443]">Size guide</button></div><div className="flex flex-wrap gap-2">{sizes.map(s=><button key={s} onClick={()=>setSize(s)} className={`h-10 min-w-10 rounded-full border px-3 text-xs font-bold ${size===s?"border-[#087443] bg-[#087443] text-white":"border-black/10 bg-white"}`}>{s}</button>)}</div></div>{colors.length>1&&<div className="mt-6"><h3 className="mb-3 text-sm font-bold">Colour</h3><div className="flex flex-wrap gap-2">{colors.map(c=><button key={c} onClick={()=>setColor(c)} className={`rounded-full border px-4 py-2 text-xs font-semibold ${color===c?"border-[#087443] bg-[#e4ecdf] text-[#087443]":"border-black/10 bg-white"}`}>{c}</button>)}</div></div>}<div className="mt-8 grid gap-3 sm:grid-cols-2"><button onClick={()=>{addToCart(p,size,color);setAdded(true);}} className="rounded-full bg-[#dfe9d9] px-6 py-4 text-sm font-bold text-[#173b25]">{added?"Added to cart ✓":"Add to cart"}</button><button onClick={()=>{addToCart(p,size,color);navigate("/cart");}} className="rounded-full bg-[#087443] px-6 py-4 text-sm font-bold text-white">Buy now</button></div><div className="mt-7 grid grid-cols-2 gap-3 text-xs opacity-60"><span className="flex items-center gap-2"><Truck size={16}/> Delivery details at checkout</span><span className="flex items-center gap-2"><RotateCcw size={16}/> Returns support</span></div></div></div></section>;
+}
+
+function CartPage({cart,updateQuantity,remove}:{cart:CartLine[];updateQuantity:(id:string,s:string,c:string,d:number)=>void;remove:(id:string,s:string,c:string)=>void}) {
+  const subtotal=cart.reduce((n,x)=>n+x.product.price*x.quantity,0);
+  return <section className="mx-auto max-w-5xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Your bag" title="Shopping cart" description="Review your selections before continuing to checkout."/><div className="grid gap-6 lg:grid-cols-[1fr_340px]"><div className="space-y-3">{cart.length?cart.map(x=><div key={x.product.$id+x.size+x.color} className="flex gap-4 rounded-3xl bg-white p-3 sm:p-4"><div className="h-28 w-24 shrink-0 overflow-hidden rounded-2xl bg-[#e4ecdf]">{imageFor(x.product)&&<img src={imageFor(x.product)} alt={x.product.name} className="h-full w-full object-cover"/>}</div><div className="min-w-0 flex-1 py-1"><div className="flex justify-between gap-2"><div><h3 className="font-bold">{x.product.name}</h3><p className="mt-1 text-xs opacity-55">Size {x.size} · {x.color}</p></div><button onClick={()=>remove(x.product.$id,x.size,x.color)} aria-label="Remove item" className="text-xs opacity-45">Remove</button></div><div className="mt-4 flex items-center justify-between"><span className="font-bold">{money(x.product.price*x.quantity)}</span><div className="flex items-center gap-3 rounded-full bg-[#f0f4ed] px-2 py-1"><button onClick={()=>updateQuantity(x.product.$id,x.size,x.color,-1)}><Minus size={14}/></button><span className="text-xs font-bold">{x.quantity}</span><button onClick={()=>updateQuantity(x.product.$id,x.size,x.color,1)}><Plus size={14}/></button></div></div></div></div>):<EmptyState title="Your cart is empty" body="Browse the collection and add something you love." action="/shop" label="Start shopping"/>}</div><aside className="h-fit rounded-3xl bg-white p-6"><h2 className="text-lg font-extrabold">Order summary</h2><div className="mt-5 flex justify-between text-sm"><span className="opacity-55">Subtotal</span><b>{money(subtotal)}</b></div><div className="mt-3 flex justify-between text-sm"><span className="opacity-55">Delivery</span><span className="text-xs opacity-55">Calculated next</span></div><div className="my-5 border-t border-black/10"/><div className="flex justify-between"><b>Total</b><b className="text-lg">{money(subtotal)}</b></div><Link to={cart.length?"/checkout":"/shop"} className={`mt-6 block rounded-full px-5 py-4 text-center text-sm font-bold text-white ${cart.length?"bg-[#087443]":"bg-[#9aaa9c]"}`}>Continue to checkout</Link><p className="mt-3 text-center text-[11px] opacity-45">No payment is taken at this stage.</p></aside></div></section>;
+}
+
+function CheckoutPage({cart,clearCart}:{cart:CartLine[];clearCart:()=>void}) {
+  const [details,setDetails]=useState({name:"",email:"",phone:"",address:"",city:"",state:""}); const [submitted,setSubmitted]=useState(false);
+  const subtotal=cart.reduce((n,x)=>n+x.product.price*x.quantity,0);
+  const change=(key:string,value:string)=>setDetails(d=>({...d,[key]:value}));
+  const submit=(e:FormEvent)=>{e.preventDefault();const order={reference:"STR-"+Date.now().toString().slice(-8),customer:details,items:cart.map(x=>({productId:x.product.$id,name:x.product.name,quantity:x.quantity,size:x.size,color:x.color,price:x.product.price})),subtotal,createdAt:new Date().toISOString(),status:"Order request received"};const old=JSON.parse(localStorage.getItem("stride-orders")||"[]");localStorage.setItem("stride-orders",JSON.stringify([order,...old]));clearCart();setSubmitted(true);};
+  if(submitted)return <section className="mx-auto max-w-xl px-4 py-20 text-center"><div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#dfe9d9] text-[#087443]"><Check size={30}/></div><h1 className="mt-5 text-3xl font-extrabold">Order details received</h1><p className="mt-3 text-sm leading-6 opacity-60">Your order request has been saved on this device for this demo. Payment is intentionally not enabled yet.</p><Link to="/track-order" className="mt-7 inline-block rounded-full bg-[#087443] px-7 py-3.5 text-sm font-bold text-white">View order tracking</Link></section>;
+  return <section className="mx-auto max-w-5xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Almost there" title="Checkout" description="Enter your delivery details. Payment will be configured after the store owner selects a provider."/><div className="grid gap-6 lg:grid-cols-[1fr_340px]"><form onSubmit={submit} className="rounded-3xl bg-white p-5 sm:p-7"><h2 className="mb-5 text-lg font-extrabold">Delivery information</h2><div className="grid gap-4 sm:grid-cols-2">{[["name","Full name"],["email","Email address"],["phone","Phone number"],["city","City"],["state","State"]].map(([key,label])=><label key={key} className="grid gap-2 text-xs font-semibold">{label}<input required={key!=="email"} type={key==="email"?"email":"text"} value={details[key as keyof typeof details]} onChange={e=>change(key,e.target.value)} className="rounded-xl border border-black/10 bg-[#f8faf6] px-4 py-3 text-sm outline-none focus:border-[#087443]"/></label>)}<label className="grid gap-2 text-xs font-semibold sm:col-span-2">Delivery address<textarea required rows={3} value={details.address} onChange={e=>change("address",e.target.value)} className="rounded-xl border border-black/10 bg-[#f8faf6] px-4 py-3 text-sm outline-none focus:border-[#087443]"/></label></div><div className="mt-6 rounded-2xl bg-[#edf4e9] p-4 text-xs leading-5 text-[#45644c]"><b>Payment method:</b> Not selected yet. This checkout currently collects delivery details only; no payment will be processed.</div><button disabled={!cart.length} className="mt-6 w-full rounded-full bg-[#087443] px-6 py-4 text-sm font-bold text-white disabled:opacity-40">Place order request</button></form><aside className="h-fit rounded-3xl bg-white p-6"><h2 className="font-extrabold">Your order</h2>{cart.map(x=><div key={x.product.$id+x.size+x.color} className="mt-4 flex justify-between gap-3 text-sm"><span className="min-w-0">{x.product.name} × {x.quantity}<small className="block opacity-50">Size {x.size}</small></span><b className="shrink-0">{money(x.product.price*x.quantity)}</b></div>)}<div className="my-5 border-t border-black/10"/><div className="flex justify-between font-bold"><span>Total</span><span>{money(subtotal)}</span></div></aside></div></section>;
+}
+
+function ProfilePage() {
+  const [email,setEmail]=useState(""); const [name,setName]=useState("");
+  return <section className="mx-auto max-w-3xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Your account" title="Profile" description="Manage your customer details and keep track of your shopping activity."/><div className="rounded-3xl bg-white p-6"><div className="flex items-center gap-4"><div className="grid h-16 w-16 place-items-center rounded-full bg-[#dfe9d9] text-[#087443]"><UserRound size={28}/></div><div><h2 className="font-bold">Welcome to STRIDE</h2><p className="text-xs opacity-50">Customer profile</p></div></div><div className="mt-7 grid gap-4"><label className="grid gap-2 text-xs font-semibold">Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Your name" className="rounded-xl bg-[#f5f7f2] px-4 py-3 text-sm outline-none"/></label><label className="grid gap-2 text-xs font-semibold">Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" className="rounded-xl bg-[#f5f7f2] px-4 py-3 text-sm outline-none"/></label><p className="text-xs leading-5 opacity-50">Customer accounts and sign-in will be connected to Appwrite in the account phase.</p><Link to="/track-order" className="flex items-center justify-between rounded-xl bg-[#edf4e9] p-4 text-sm font-bold text-[#234b30]">My orders <ArrowRight size={17}/></Link><Link to="/wishlist" className="flex items-center justify-between rounded-xl bg-[#edf4e9] p-4 text-sm font-bold text-[#234b30]">My wishlist <Heart size={17}/></Link></div></div></section>;
+}
+
+function WishlistPage({products,toggleWish}:{products:Product[];toggleWish:(id:string)=>void}) {
+  return <section className="mx-auto max-w-7xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Saved items" title="Your wishlist"/>{products.length?<div className="grid grid-cols-2 gap-4 sm:grid-cols-4">{products.map(p=><div key={p.$id}><ProductCard product={p} wished toggleWish={toggleWish}/><button onClick={()=>toggleWish(p.$id)} className="mt-2 text-xs font-bold text-[#087443]">Remove from wishlist</button></div>)}</div>:<EmptyState title="Nothing saved yet" body="Tap the heart on a product to save it here." action="/shop" label="Explore products"/>}</section>;
+}
+
+function TrackPage() {
+  const [reference,setReference]=useState(""); const [found,setFound]=useState<any>(null); const [error,setError]=useState("");
+  const search=(e:FormEvent)=>{e.preventDefault();const orders=JSON.parse(localStorage.getItem("stride-orders")||"[]");const match=orders.find((x:any)=>x.reference.toLowerCase()===reference.trim().toLowerCase());setFound(match||null);setError(match?"":"We couldn't find that order on this device.");};
+  return <section className="mx-auto max-w-3xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Order updates" title="Track your order" description="Enter the order reference you received after submitting your order."/><form onSubmit={search} className="flex flex-col gap-3 rounded-3xl bg-white p-5 sm:flex-row"><input required value={reference} onChange={e=>setReference(e.target.value)} placeholder="e.g. STR-12345678" className="min-w-0 flex-1 rounded-full bg-[#f4f7f1] px-5 py-3 text-sm outline-none"/><button className="rounded-full bg-[#087443] px-7 py-3 text-sm font-bold text-white">Find order</button></form>{error&&<p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}{found&&<div className="mt-5 rounded-3xl bg-white p-6"><div className="flex items-center justify-between"><div><p className="text-xs opacity-50">Order reference</p><h2 className="text-xl font-extrabold">{found.reference}</h2></div><span className="rounded-full bg-[#e4f0e2] px-3 py-1 text-xs font-bold text-[#087443]">{found.status}</span></div><p className="mt-4 text-sm opacity-60">Submitted {new Date(found.createdAt).toLocaleString()}</p><div className="mt-5 border-t border-black/10 pt-4">{found.items.map((x:any)=><div key={x.productId} className="flex justify-between py-2 text-sm"><span>{x.name} × {x.quantity}</span><b>{money(x.price*x.quantity)}</b></div>)}</div><p className="mt-4 text-xs opacity-50">This is a local demo order record. Production order tracking will use Appwrite.</p></div>}</section>;
+}
+
+function EmptyState({title,body,action,label}:{title:string;body:string;action:string;label:string}) {
+  return <div className="rounded-3xl border border-dashed border-[#cbd8c8] bg-white/70 px-6 py-14 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#e7efe2] text-[#087443]"><ShoppingBag size={23}/></div><h3 className="mt-4 text-lg font-extrabold">{title}</h3><p className="mx-auto mt-2 max-w-sm text-sm leading-6 opacity-55">{body}</p><Link to={action} className="mt-6 inline-flex rounded-full bg-[#087443] px-6 py-3 text-sm font-bold text-white">{label}</Link></div>;
 }
 
 export default App;
