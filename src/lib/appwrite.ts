@@ -1,4 +1,4 @@
-import { Account, Client, ID, Query, Storage, TablesDB } from "appwrite";
+import { Account, Client, Functions, ID, Query, Storage, TablesDB } from "appwrite";
 
 const endpoint = import.meta.env.VITE_APPWRITE_ENDPOINT || "https://fra.cloud.appwrite.io/v1";
 const projectId = import.meta.env.VITE_APPWRITE_PROJECT_ID || "stride-commerce";
@@ -7,6 +7,8 @@ export const appwriteClient = new Client().setEndpoint(endpoint).setProject(proj
 export const account = new Account(appwriteClient);
 export const tables = new TablesDB(appwriteClient);
 export const storage = new Storage(appwriteClient);
+export const functions = new Functions(appwriteClient);
+export const STRIDE_ORDERS_FUNCTION_ID = "stride-orders-api";
 export { ID, Query };
 
 export const STRIDE_DATABASE_ID = import.meta.env.VITE_APPWRITE_DATABASE_ID || "stride_store";
