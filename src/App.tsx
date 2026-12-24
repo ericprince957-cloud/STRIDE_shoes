@@ -35,7 +35,7 @@ function App() {
     if (savedCart) { try { setCart(JSON.parse(savedCart)); } catch { localStorage.removeItem("stride-cart"); } }
   }, []);
   useEffect(() => { localStorage.setItem("stride-theme", dark ? "dark" : "light"); document.documentElement.classList.toggle("dark", dark); }, [dark]);
-  useEffect(() => { localStorage.setItem("stride-cart", JSON.stringify(cart)); }, [cart]);
+  useEffect(() => { localStorage.setItem("stride-cart", JSON.stringify(cart)); }, [cart]);\n  useEffect(() => { localStorage.setItem("stride-wishlist", JSON.stringify(wishlist)); }, [wishlist]);
 
   useEffect(() => {
     let alive = true;
@@ -58,7 +58,7 @@ function App() {
       return found ? current.map(x => x === found ? { ...x, quantity: x.quantity + 1 } : x) : [...current, { product, quantity: 1, size, color }];
     });
   };
-  const updateQuantity = (id: string, size: string, color: string, delta: number) => setCart(current => current.map(x => x.product.$id === id && x.size === size && x.color === color ? { ...x, quantity: Math.max(1, x.quantity + delta) } : x));
+  const updateQuantity = (id: string, size: string, color: string, delta: number) => setCart(current => current.flatMap(x => { if (x.product.$id !== id || x.size !== size || x.color !== color) return [x]; const quantity = x.quantity + delta; return quantity < 1 ? [] : [{ ...x, quantity }]; }));
   const removeFromCart = (id: string, size: string, color: string) => setCart(current => current.filter(x => !(x.product.$id === id && x.size === size && x.color === color)));
   const toggleWish = (id: string) => setWishlist(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
   const count = cart.reduce((n, x) => n + x.quantity, 0);
