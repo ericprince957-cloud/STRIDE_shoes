@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { tables, Query, STRIDE_DATABASE_ID, STRIDE_PRODUCTS_TABLE } from './lib/appwrite';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -283,6 +284,96 @@ function Layout({ children, darkMode, setDarkMode }: { children: React.ReactNode
   );
 }
 
+type StoreProduct = {
+  $id: string;
+  name: string;
+  description?: string;
+  price: number;
+  compare_at_price?: number;
+  category?: string;
+  image_urls?: string;
+  featured?: boolean;
+};
+
+function ProductShowcase({ darkMode }: { darkMode: boolean }) {
+  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    async function loadProducts() {
+      try {
+        const result = await tables.listRows({
+          databaseId: STRIDE_DATABASE_ID,
+          tableId: STRIDE_PRODUCTS_TABLE,
+          queries: [Query.equal('active', true), Query.limit(12)]
+        });
+        if (active) setProducts((result.rows || []) as StoreProduct[]);
+      } catch (error) {
+        console.error('Unable to load the STRIDE catalogue', error);
+        if (active) setCatalogError('The catalogue is temporarily unavailable. Please try again shortly.');
+      } finally {
+        if (active) setLoadingProducts(false);
+      }
+    }
+    loadProducts();
+    return () => { active = false; };
+  }, []);
+
+  const money = (amount: number) => new Intl.NumberFormat('en-NG', {
+    style: 'currency', currency: 'NGN', maximumFractionDigits: 0
+  }).format(amount);
+
+  return (
+    <section id="products" className={`py-20 transition-colors duration-300 ${darkMode ? 'bg-gray-950' : 'bg-white'}`}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-10">
+          <div>
+            <p className="text-xs font-bold tracking-[0.2em] uppercase text-blue-600 mb-3">The STRIDE edit</p>
+            <h2 className="text-3xl sm:text-4xl font-bold">Shop the collection</h2>
+            <p className={`mt-2 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>Find your next favourite pair.</p>
+          </div>
+          <span className={`text-sm ${darkMode ? 'text-gray-500' : 'text-gray-400'}`}>Live catalogue</span>
+        </div>
+        {loadingProducts ? (
+          <div className="py-16 text-center text-sm text-gray-500">Loading the latest collection…</div>
+        ) : catalogError ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700">{catalogError}</div>
+        ) : products.length === 0 ? (
+          <div className={`rounded-3xl border border-dashed p-12 text-center ${darkMode ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-gray-50'}`}>
+            <ShoppingBag className="mx-auto mb-4 text-gray-400" size={30} />
+            <h3 className="text-lg font-semibold">The collection is being prepared</h3>
+            <p className={`mt-2 text-sm ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>New products will appear here as soon as the store catalogue is updated.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            {products.map((product) => {
+              const image = product.image_urls?.split(',')[0]?.trim();
+              return (
+                <article key={product.$id} className={`group overflow-hidden rounded-2xl border ${darkMode ? 'border-gray-800 bg-gray-900' : 'border-gray-100 bg-white'}`}>
+                  <div className={`aspect-[4/5] overflow-hidden ${darkMode ? 'bg-gray-800' : 'bg-gray-100'}`}>
+                    {image ? <img src={image} alt={product.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" /> : <div className="h-full flex items-center justify-center text-gray-400"><Package size={34} /></div>}
+                  </div>
+                  <div className="p-5">
+                    {product.category && <p className="text-xs uppercase tracking-wider text-gray-500 mb-2">{product.category}</p>}
+                    <h3 className="font-semibold text-base">{product.name}</h3>
+                    {product.description && <p className={`mt-2 text-sm line-clamp-2 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>{product.description}</p>}
+                    <div className="mt-4 flex items-center gap-3">
+                      <span className="font-bold">{money(product.price)}</span>
+                      {product.compare_at_price && product.compare_at_price > product.price && <span className="text-sm text-gray-400 line-through">{money(product.compare_at_price)}</span>}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function HomePage({ darkMode }) {
   return (
     <>
@@ -393,6 +484,8 @@ function HomePage({ darkMode }) {
           </div>
         </div>
       </section>
+
+      <ProductShowcase darkMode={darkMode} />
 
       {/* CTA Banner */}
       <section className={`py-20 transition-colors duration-300 ${darkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
