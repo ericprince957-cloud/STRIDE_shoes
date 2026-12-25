@@ -2,277 +2,158 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BrowserRouter, Routes, Route, Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowLeft, ArrowRight, Bell, Check, ChevronDown, Filter, Heart, Home, Menu,
-  Minus, Package, Plus, Search, ShoppingBag, SlidersHorizontal, UserRound, X,
-  Truck, ShieldCheck, RotateCcw, MapPin, ClipboardList, Grid2X2
+  ArrowLeft, ArrowRight, Bell, Check, ChevronDown, Heart, Home, Menu, Minus, Package,
+  Plus, Search, ShoppingBag, SlidersHorizontal, UserRound, X, Truck, ShieldCheck,
+  RotateCcw, MapPin, Instagram, Mail, Phone, Share2, Grid2X2, Star, Trash2
 } from "lucide-react";
 import { tables, Query, functions, STRIDE_ORDERS_FUNCTION_ID, STRIDE_DATABASE_ID, STRIDE_PRODUCTS_TABLE, STRIDE_CATEGORIES_TABLE } from "./lib/appwrite";
 
-type Product = {
-  $id: string; name: string; slug?: string; description?: string; price: number;
-  compare_at_price?: number; category?: string; image_urls?: string; sizes?: string;
-  colors?: string; stock?: number; featured?: boolean; active?: boolean;
-};
-type CartLine = { product: Product; quantity: number; size: string; color: string };
-type Category = { $id: string; name: string; slug: string; image_url?: string; active?: boolean };
+type Product = { $id:string; name:string; slug?:string; description?:string; price:number; compare_at_price?:number; category?:string; image_urls?:string; sizes?:string; colors?:string; stock?:number; featured?:boolean; active?:boolean };
+type Category = { $id:string; name:string; slug:string; image_url?:string; description?:string; active?:boolean };
+type CartLine = { product:Product; quantity:number; size:string; color:string };
+const money=(n:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(n||0);
+const images=(p:Product)=>p.image_urls?.split(",").map(x=>x.trim()).filter(Boolean)||[];
+const firstImage=(p:Product)=>images(p)[0]||"";
+const cn=(...s:(string|false|undefined)[])=>s.filter(Boolean).join(" ");
 
-const money = (value: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(value || 0);
-const imageFor = (p: Product) => p.image_urls?.split(",")[0]?.trim() || "";
-
-function App() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [wishlist, setWishlist] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [dark, setDark] = useState(false);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("stride-theme");
-    if (saved) setDark(saved === "dark");
-    const savedWish = localStorage.getItem("stride-wishlist");
-    if (savedWish) { try { setWishlist(JSON.parse(savedWish)); } catch { localStorage.removeItem("stride-wishlist"); } }
-    const savedCart = localStorage.getItem("stride-cart");
-    if (savedCart) { try { setCart(JSON.parse(savedCart)); } catch { localStorage.removeItem("stride-cart"); } }
-  }, []);
-  useEffect(() => { localStorage.setItem("stride-theme", dark ? "dark" : "light"); document.documentElement.classList.toggle("dark", dark); }, [dark]);
-  useEffect(() => { localStorage.setItem("stride-cart", JSON.stringify(cart)); }, [cart]);
-  useEffect(() => { localStorage.setItem("stride-wishlist", JSON.stringify(wishlist)); }, [wishlist]);
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const [p, c] = await Promise.all([
-          tables.listRows({ databaseId: STRIDE_DATABASE_ID, tableId: STRIDE_PRODUCTS_TABLE, queries: [Query.equal("active", true), Query.limit(100)] }),
-          tables.listRows({ databaseId: STRIDE_DATABASE_ID, tableId: STRIDE_CATEGORIES_TABLE, queries: [Query.equal("active", true), Query.limit(50)] })
-        ]);
-        if (alive) { setProducts((p.rows || []) as Product[]); setCategories((c.rows || []) as Category[]); }
-      } catch (error) { console.error("STRIDE catalogue could not load", error); }
-      finally { if (alive) setLoading(false); }
-    })();
-    return () => { alive = false; };
-  }, []);
-
-  const addToCart = (product: Product, size = "", color = "") => {
-    setCart(current => {
-      const found = current.find(x => x.product.$id === product.$id && x.size === size && x.color === color);
-      return found ? current.map(x => x === found ? { ...x, quantity: x.quantity + 1 } : x) : [...current, { product, quantity: 1, size, color }];
-    });
-  };
-  const updateQuantity = (id: string, size: string, color: string, delta: number) => setCart(current => current.flatMap(x => { if (x.product.$id !== id || x.size !== size || x.color !== color) return [x]; const quantity = x.quantity + delta; return quantity < 1 ? [] : [{ ...x, quantity }]; }));
-  const removeFromCart = (id: string, size: string, color: string) => setCart(current => current.filter(x => !(x.product.$id === id && x.size === size && x.color === color)));
-  const toggleWish = (id: string) => setWishlist(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
-  const count = cart.reduce((n, x) => n + x.quantity, 0);
-
-  return (
-    <BrowserRouter>
-      <div className={`min-h-screen font-sans ${dark ? "bg-[#101810] text-white" : "bg-[#f5f7f2] text-[#17251b]"}`}>
-        <StoreHeader dark={dark} setDark={setDark} cartCount={count} />
-        <main className="pb-24 md:pb-8">
-          <Routes>
-            <Route path="/" element={<HomePage products={products} loading={loading} wishlist={wishlist} toggleWish={toggleWish} />} />
-            <Route path="/shop" element={<ShopPage products={products} loading={loading} addToCart={addToCart} wishlist={wishlist} toggleWish={toggleWish} />} />
-            <Route path="/categories" element={<CategoriesPage categories={categories} products={products} />} />
-            <Route path="/category/:slug" element={<ShopPage products={products} loading={loading} addToCart={addToCart} wishlist={wishlist} toggleWish={toggleWish} />} />
-            <Route path="/product/:id" element={<ProductPage products={products} addToCart={addToCart} wishlist={wishlist} toggleWish={toggleWish} />} />
-            <Route path="/cart" element={<CartPage cart={cart} updateQuantity={updateQuantity} remove={removeFromCart} />} />
-            <Route path="/checkout" element={<CheckoutPage cart={cart} clearCart={() => setCart([])} />} />
-            <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/wishlist" element={<WishlistPage products={products.filter(p => wishlist.includes(p.$id))} toggleWish={toggleWish} />} />
-            <Route path="/track-order" element={<TrackPage />} />
-          </Routes>
-        </main>
-        <StoreFooter />
-        <MobileNav count={count} />
-      </div>
-    </BrowserRouter>
-  );
+function App(){
+ const [products,setProducts]=useState<Product[]>([]),[categories,setCategories]=useState<Category[]>([]);
+ const [cart,setCart]=useState<CartLine[]>([]),[wishlist,setWishlist]=useState<string[]>([]);
+ const [loading,setLoading]=useState(true),[menu,setMenu]=useState(false);
+ useEffect(()=>{try{setCart(JSON.parse(localStorage.getItem("stride-cart")||"[]"));setWishlist(JSON.parse(localStorage.getItem("stride-wishlist")||"[]"));}catch{localStorage.removeItem("stride-cart");localStorage.removeItem("stride-wishlist");}},[]);
+ useEffect(()=>{localStorage.setItem("stride-cart",JSON.stringify(cart));},[cart]);
+ useEffect(()=>{localStorage.setItem("stride-wishlist",JSON.stringify(wishlist));},[wishlist]);
+ useEffect(()=>{let live=true;(async()=>{try{const [p,c]=await Promise.all([
+  tables.listRows({databaseId:STRIDE_DATABASE_ID,tableId:STRIDE_PRODUCTS_TABLE,queries:[Query.equal("active",true),Query.limit(100)]}),
+  tables.listRows({databaseId:STRIDE_DATABASE_ID,tableId:STRIDE_CATEGORIES_TABLE,queries:[Query.equal("active",true),Query.limit(50)]})
+ ]);if(live){setProducts((p.rows||[]) as Product[]);setCategories((c.rows||[]) as Category[]);}}catch(e){console.error("Catalogue load failed",e);}finally{if(live)setLoading(false);}})();return()=>{live=false;}},[]);
+ const add=(p:Product,size="",color="")=>setCart(old=>{const i=old.findIndex(x=>x.product.$id===p.$id&&x.size===size&&x.color===color);return i<0?[...old,{product:p,quantity:1,size,color}]:old.map((x,j)=>j===i?{...x,quantity:x.quantity+1}:x)});
+ const qty=(id:string,size:string,color:string,d:number)=>setCart(old=>old.flatMap(x=>x.product.$id!==id||x.size!==size||x.color!==color?[x]:x.quantity+d<1?[]:[{...x,quantity:x.quantity+d}]));
+ const remove=(id:string,size:string,color:string)=>setCart(old=>old.filter(x=>!(x.product.$id===id&&x.size===size&&x.color===color)));
+ const wish=(id:string)=>setWishlist(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
+ const count=cart.reduce((n,x)=>n+x.quantity,0);
+ return <BrowserRouter><div className="min-h-screen bg-[#f7f6f2] text-[#171717]">
+  <Header count={count} wishCount={wishlist.length} menu={menu} setMenu={setMenu}/>
+  <main className="min-h-[70vh] pb-24 md:pb-0"><Routes>
+   <Route path="/" element={<HomePage products={products} categories={categories} loading={loading} wishlist={wishlist} wish={wish}/>}/>
+   <Route path="/shop" element={<ShopPage products={products} categories={categories} loading={loading} wishlist={wishlist} wish={wish}/>}/>
+   <Route path="/categories" element={<CategoriesPage categories={categories} products={products}/>}/>
+   <Route path="/category/:slug" element={<ShopPage products={products} categories={categories} loading={loading} wishlist={wishlist} wish={wish}/>}/>
+   <Route path="/product/:id" element={<ProductPage products={products} add={add} wishlist={wishlist} wish={wish}/>}/>
+   <Route path="/cart" element={<CartPage cart={cart} qty={qty} remove={remove}/>}/>
+   <Route path="/checkout" element={<CheckoutPage cart={cart} clear={()=>setCart([])}/>}/>
+   <Route path="/favorites" element={<FavoritesPage products={products.filter(p=>wishlist.includes(p.$id))} wish={wish}/>}/>
+   <Route path="/wishlist" element={<FavoritesPage products={products.filter(p=>wishlist.includes(p.$id))} wish={wish}/>}/>
+   <Route path="/profile" element={<ProfilePage/>}/>
+   <Route path="/about" element={<AboutPage/>}/>
+   <Route path="/contact" element={<ContactPage/>}/>
+   <Route path="/track-order" element={<TrackPage/>}/>
+   <Route path="*" element={<NotFound/>}/>
+  </Routes></main>
+  <Footer/><MobileNav count={count} wishCount={wishlist.length}/>
+ </div></BrowserRouter>
 }
 
-function StoreHeader({ dark, setDark, cartCount }: { dark: boolean; setDark: (v: boolean) => void; cartCount: number }) {
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const navigate = useNavigate();
-  const location = useLocation();
-  return <header className={`sticky top-0 z-40 border-b backdrop-blur-xl ${dark ? "bg-[#101810]/90 border-white/10" : "bg-white/90 border-[#e5ebe1]"}`}>
-    <div className="mx-auto flex h-[68px] max-w-7xl items-center justify-between px-4 sm:px-6">
-      <Link to="/" className="flex items-center gap-2.5"><span className="grid h-9 w-9 place-items-center rounded-full bg-[#087443] text-white font-black">S</span><span className="text-xl font-extrabold tracking-[.13em]">STRIDE</span></Link>
-      <nav className="hidden items-center gap-8 md:flex">
-        {[[ "/", "Home"], ["/shop", "Shop"], ["/categories", "Categories"], ["/track-order", "Track order"]].map(([to, label]) => <Link key={to} to={to} className={`text-sm font-semibold ${location.pathname === to ? "text-[#087443]" : "opacity-70 hover:opacity-100"}`}>{label}</Link>)}
-      </nav>
-      <div className="flex items-center gap-1.5">
-        <button aria-label="Search" onClick={() => setSearchOpen(v => !v)} className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5"><Search size={19}/></button>
-        <button aria-label="Wishlist" onClick={() => navigate("/wishlist")} className="hidden h-10 w-10 place-items-center rounded-full hover:bg-black/5 sm:grid"><Heart size={19}/></button>
-        <button aria-label="Profile" onClick={() => navigate("/profile")} className="hidden h-10 w-10 place-items-center rounded-full hover:bg-black/5 sm:grid"><UserRound size={19}/></button>
-        <button aria-label="Cart" onClick={() => navigate("/cart")} className="relative grid h-10 w-10 place-items-center rounded-full hover:bg-black/5"><ShoppingBag size={19}/>{cartCount > 0 && <span className="absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-[#087443] px-1 text-[10px] text-white">{cartCount}</span>}</button>
-        <button aria-label="Toggle theme" onClick={() => setDark(!dark)} className="ml-1 rounded-full border border-current/10 px-3 py-2 text-xs font-semibold">{dark ? "Light" : "Dark"}</button>
-      </div>
-    </div>
-    <AnimatePresence>{searchOpen && <motion.form initial={{height:0,opacity:0}} animate={{height:"auto",opacity:1}} exit={{height:0,opacity:0}} onSubmit={e => {e.preventDefault(); navigate("/shop?q="+encodeURIComponent(search)); setSearchOpen(false);}} className="overflow-hidden border-t border-black/5 px-4 py-3"><div className="mx-auto flex max-w-3xl gap-2"><input autoFocus value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search footwear…" className="min-w-0 flex-1 rounded-full bg-black/5 px-5 py-3 text-sm outline-none"/><button className="rounded-full bg-[#087443] px-6 text-sm font-semibold text-white">Search</button></div></motion.form>}</AnimatePresence>
-  </header>;
+function Header({count,wishCount,menu,setMenu}:{count:number;wishCount:number;menu:boolean;setMenu:(v:boolean)=>void}){
+ const [search,setSearch]=useState("");const [searchOpen,setSearchOpen]=useState(false);const navigate=useNavigate();const location=useLocation();
+ const submit=(e:FormEvent)=>{e.preventDefault();navigate("/shop?q="+encodeURIComponent(search));setSearchOpen(false);setMenu(false)};
+ return <header className="sticky top-0 z-50 border-b border-black/5 bg-[#f7f6f2]/95 backdrop-blur-xl">
+  <div className="mx-auto flex h-[70px] max-w-[1440px] items-center justify-between px-4 md:px-8">
+   <button className="mr-3 md:hidden" onClick={()=>setMenu(!menu)} aria-label="Open menu">{menu?<X/>:<Menu/>}</button>
+   <Link to="/" className="flex items-center gap-2"><span className="font-serif text-[36px] leading-none tracking-[-.12em]">S.</span><span className="hidden text-[11px] font-bold uppercase tracking-[.25em] sm:block">STRIDE</span></Link>
+   <nav className="hidden items-center gap-8 md:flex">{[["/","Home"],["/shop","Shop"],["/categories","Categories"],["/about","Our story"],["/contact","Contact"]].map(([to,label])=><Link key={to} to={to} className={cn("text-[11px] font-bold uppercase tracking-[.16em] transition-colors hover:text-[#8a6d50]",location.pathname===to&&"text-[#8a6d50]")}>{label}</Link>)}</nav>
+   <div className="flex items-center gap-1 sm:gap-3">
+    <button onClick={()=>setSearchOpen(!searchOpen)} className="grid h-10 w-10 place-items-center" aria-label="Search"><Search size={19}/></button>
+    <Link to="/favorites" className="relative grid h-10 w-10 place-items-center" aria-label="Favorites"><Heart size={19}/>{wishCount>0&&<i className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-black"/>}</Link>
+    <Link to="/profile" className="hidden h-10 w-10 place-items-center sm:grid" aria-label="Profile"><UserRound size={19}/></Link>
+    <Link to="/cart" className="relative grid h-10 w-10 place-items-center" aria-label="Cart"><ShoppingBag size={19}/>{count>0&&<span className="absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-black px-1 text-[9px] text-white">{count}</span>}</Link>
+   </div>
+  </div>
+  <AnimatePresence>{searchOpen&&<motion.form onSubmit={submit} initial={{height:0,opacity:0}} animate={{height:"auto",opacity:1}} exit={{height:0,opacity:0}} className="overflow-hidden border-t border-black/5 px-4 py-3"><div className="mx-auto flex max-w-2xl gap-2"><input autoFocus value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search sneakers, brands, styles…" className="min-w-0 flex-1 rounded-full border border-black/10 bg-white px-5 py-3 text-sm outline-none"/><button className="rounded-full bg-black px-6 text-xs font-bold uppercase tracking-widest text-white">Search</button></div></motion.form>}</AnimatePresence>
+  <AnimatePresence>{menu&&<motion.nav initial={{height:0,opacity:0}} animate={{height:"auto",opacity:1}} exit={{height:0,opacity:0}} className="overflow-hidden border-t border-black/5 bg-[#f7f6f2] px-5 py-4 md:hidden">{[["/","Home"],["/shop","Shop all"],["/categories","Categories"],["/favorites","Favorites"],["/track-order","Track order"],["/about","Our story"],["/contact","Contact"]].map(([to,label])=><Link onClick={()=>setMenu(false)} key={to} to={to} className="block border-b border-black/5 py-3 text-sm">{label}</Link>)}</motion.nav>}</AnimatePresence>
+ </header>
 }
 
-function MobileNav({ count }: { count: number }) {
-  const location = useLocation();
-  const links = [{to:"/",label:"Home",icon:Home},{to:"/shop",label:"Shop",icon:ShoppingBag},{to:"/categories",label:"Categories",icon:Grid2X2},{to:"/profile",label:"Profile",icon:UserRound},{to:"/cart",label:"Cart",icon:ShoppingBag}];
-  return <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-[#e2e9df] bg-white/95 px-2 py-2 pb-[max(8px,env(safe-area-inset-bottom))] backdrop-blur-lg md:hidden">{links.map(x=><Link key={x.to} to={x.to} className={`relative flex flex-col items-center gap-1 py-1 text-[10px] font-semibold ${location.pathname===x.to?"text-[#087443]":"text-[#718075"}`}><x.icon size={20}/>{x.label}{x.to==="/cart"&&count>0&&<span className="absolute right-5 top-0 h-4 min-w-4 rounded-full bg-[#087443] px-1 text-center text-[9px] text-white">{count}</span>}</Link>)}</nav>;
+function MobileNav({count,wishCount}:{count:number;wishCount:number}){
+ const loc=useLocation();const links=[["/","Home",Home],["/shop","Shop",ShoppingBag],["/favorites","Favorites",Heart],["/cart","Cart",ShoppingBag],["/profile","Profile",UserRound]] as const;
+ return <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-black/10 bg-[#fbfaf7]/95 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-lg md:hidden">{links.map(([to,label,Icon])=><Link key={to} to={to} className={cn("relative flex flex-col items-center gap-1 py-1 text-[10px]",loc.pathname===to?"font-bold text-black":"text-[#888]")}><Icon size={19}/>{label}{to==="/cart"&&count>0?<b className="absolute right-5 top-0 rounded-full bg-black px-1.5 text-[9px] text-white">{count}</b>:to==="/favorites"&&wishCount>0?<b className="absolute right-5 top-0 rounded-full bg-black px-1.5 text-[9px] text-white">{wishCount}</b>:null}</Link>)}</nav>
 }
 
-function StoreFooter() {
-  return <footer className="mt-16 bg-[#12271b] py-12 text-white"><div className="mx-auto grid max-w-7xl gap-8 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4"><div><div className="text-xl font-black tracking-[.15em]">STRIDE</div><p className="mt-3 max-w-xs text-sm leading-6 text-white/60">Move with confidence. Discover footwear made for every part of your journey.</p></div><div><h4 className="font-bold">Explore</h4><div className="mt-3 grid gap-2 text-sm text-white/65"><Link to="/shop">Shop all</Link><Link to="/categories">Categories</Link><Link to="/wishlist">Wishlist</Link></div></div><div><h4 className="font-bold">Your order</h4><div className="mt-3 grid gap-2 text-sm text-white/65"><Link to="/cart">Shopping cart</Link><Link to="/checkout">Checkout</Link><Link to="/track-order">Track order</Link></div></div><div><h4 className="font-bold">Customer care</h4><p className="mt-3 text-sm leading-6 text-white/65">Questions about sizing, delivery or an order? Our store team will be happy to help.</p></div></div><div className="mx-auto mt-10 max-w-7xl border-t border-white/10 px-4 pt-6 text-xs text-white/40 sm:px-6">© 2026 STRIDE. All rights reserved.</div></footer>;
+function Eyebrow({children}:{children:string}){return <p className="text-[10px] font-bold uppercase tracking-[.24em] text-[#92775d]">{children}</p>}
+function PageHeading({eyebrow,title,description}:{eyebrow:string;title:string;description?:string}){return <div className="mb-8"><Eyebrow>{eyebrow}</Eyebrow><h1 className="mt-2 font-serif text-4xl tracking-tight sm:text-5xl">{title}</h1>{description&&<p className="mt-3 max-w-xl text-sm leading-6 text-[#777]">{description}</p>}</div>}
+function ProductCard({p,wished,toggle}:{p:Product;wished:boolean;toggle:(id:string)=>void}){
+ return <article className="group min-w-0"><div className="relative overflow-hidden bg-[#eeece7]"><Link to={"/product/"+p.$id} className="block aspect-[.88]">{firstImage(p)?<img src={firstImage(p)} alt={p.name} loading="lazy" className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]"/>:<div className="grid h-full place-items-center text-[#b2aaa0]"><Package size={38}/></div>}</Link><button onClick={()=>toggle(p.$id)} aria-label="Save to favorites" className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/90"><Heart size={17} fill={wished?"#171717":"none"}/></button>{p.featured&&<span className="absolute bottom-3 left-3 bg-white px-2.5 py-1 text-[9px] font-bold uppercase tracking-widest">Featured</span>}</div><Link to={"/product/"+p.$id} className="mt-3 block"><h3 className="truncate text-[13px] font-semibold">{p.name}</h3><div className="mt-1 flex items-center justify-between gap-2"><span className="text-sm font-bold">{money(p.price)}</span>{p.compare_at_price&&<span className="text-xs text-[#999] line-through">{money(p.compare_at_price)}</span>}</div></Link></article>
 }
-
-function PageIntro({ eyebrow, title, description }: { eyebrow: string; title: string; description?: string }) {
-  return <div className="mb-8"><p className="mb-2 text-xs font-bold uppercase tracking-[.2em] text-[#087443]">{eyebrow}</p><h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>{description&&<p className="mt-2 max-w-xl text-sm leading-6 opacity-60">{description}</p>}</div>;
+function HomePage({products,categories,loading,wishlist,wish}:{products:Product[];categories:Category[];loading:boolean;wishlist:string[];wish:(id:string)=>void}){
+ const featured=products.filter(p=>p.featured);const display=(featured.length?featured:products).slice(0,4);const hero=display[0];
+ return <div>
+  <section className="mx-auto max-w-[1440px] px-3 pt-3 sm:px-6 sm:pt-6"><div className="relative min-h-[580px] overflow-hidden bg-[#d9d2c8] sm:min-h-[660px]">
+   {hero&&firstImage(hero)?<img src={firstImage(hero)} alt={hero.name} className="absolute inset-0 h-full w-full object-cover"/>:<div className="absolute inset-0 bg-[radial-gradient(ellipse_at_70%_35%,#eee8df,#b7afa4_65%,#80796f)]"/>}
+   <div className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/25 to-transparent"/>
+   <div className="relative flex min-h-[580px] max-w-2xl flex-col justify-end px-7 pb-12 text-white sm:min-h-[660px] sm:px-14 sm:pb-16"><Eyebrow>New season / New energy</Eyebrow><h1 className="mt-4 max-w-xl font-serif text-5xl leading-[.98] tracking-tight sm:text-7xl">More than<br/>sneakers.<br/><i className="font-normal">A lifestyle.</i></h1><p className="mt-5 max-w-sm text-sm leading-6 text-white/80">Discover your next favourite pair. Curated footwear for everyday movement and individual style.</p><Link to="/shop" className="mt-8 inline-flex w-fit items-center gap-3 rounded-full bg-white px-7 py-4 text-[10px] font-bold uppercase tracking-[.17em] text-black">Explore collection <ArrowRight size={15}/></Link></div>
+   <div className="absolute bottom-6 right-7 hidden items-center gap-2 text-[10px] tracking-widest text-white/80 sm:flex"><span className="h-px w-12 bg-white/70"/>01 / 03</div>
+  </div></section>
+  <section className="mx-auto max-w-[1440px] px-4 py-14 sm:px-8 sm:py-20"><div className="flex items-end justify-between gap-4"><div><Eyebrow>Explore the edit</Eyebrow><h2 className="mt-2 font-serif text-3xl sm:text-4xl">Shop by category</h2></div><Link to="/categories" className="text-[10px] font-bold uppercase tracking-widest underline underline-offset-4">All categories</Link></div>
+   {categories.length?<div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4">{categories.slice(0,4).map(c=><Link to={"/category/"+(c.slug||c.name.toLowerCase())} key={c.$id} className="group relative aspect-[1.12] overflow-hidden bg-[#e9e6e0]">{c.image_url?<img src={c.image_url} alt={c.name} className="h-full w-full object-cover transition duration-700 group-hover:scale-105"/>:<div className="grid h-full place-items-center text-[#aaa39a]"><Grid2X2 size={34}/></div>}<div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent"/><div className="absolute bottom-4 left-4 text-white"><h3 className="font-serif text-xl sm:text-2xl">{c.name}</h3><span className="text-[9px] uppercase tracking-widest text-white/80">Discover <ArrowRight className="ml-1 inline" size={12}/></span></div></Link>)}</div>:<Empty title="Categories coming soon" body="Our collection categories will appear here." link="/shop" label="Browse shop"/>}
+  </section>
+  <section className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-8"><div className="flex items-end justify-between"><div><Eyebrow>Curated for you</Eyebrow><h2 className="mt-2 font-serif text-3xl sm:text-4xl">Trending now</h2></div><Link to="/shop" className="text-[10px] font-bold uppercase tracking-widest underline underline-offset-4">See all</Link></div>
+   {loading?<div className="py-16 text-center text-sm text-[#999]">Loading collection…</div>:display.length?<div className="mt-7 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-4 sm:gap-6">{display.map(p=><ProductCard key={p.$id} p={p} wished={wishlist.includes(p.$id)} toggle={wish}/>)}</div>:<Empty title="The collection is being prepared" body="New products will appear here as soon as the store adds them." link="/shop" label="Visit shop"/>}
+  </section>
+  <section className="mx-auto max-w-[1440px] px-4 pb-16 sm:px-8"><div className="grid gap-px bg-[#dedbd5] sm:grid-cols-3">{[[Truck,"Delivery information","Delivery options are confirmed before your order is processed."],[ShieldCheck,"Shop with confidence","Your order details are securely recorded."],[RotateCcw,"Here to help","Contact our team whenever you need assistance."]].map(([I,t,d]:any)=><div key={t} className="flex gap-4 bg-[#f7f6f2] p-6"><I size={22} strokeWidth={1.4}/><div><h3 className="text-xs font-bold uppercase tracking-widest">{t}</h3><p className="mt-2 text-xs leading-5 text-[#888]">{d}</p></div></div>)}</div></section>
+ </div>
 }
-
-function ProductCard({ product, wished, toggleWish }: { product: Product; wished: boolean; toggleWish: (id:string)=>void }) {
-  return <article className="group min-w-0"><div className="relative overflow-hidden rounded-[22px] bg-[#e7eee2]"><Link to={`/product/${product.$id}`} className="block aspect-[4/4.6]">{imageFor(product)?<img src={imageFor(product)} alt={product.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105"/>:<div className="grid h-full place-items-center text-[#81917f]"><Package size={42}/></div>}</Link><button aria-label="Toggle wishlist" onClick={()=>toggleWish(product.$id)} className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white text-[#153522] shadow-sm"><Heart size={17} fill={wished?"#087443":"none"} className={wished?"text-[#087443]":""}/></button>{product.featured&&<span className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#087443]">Featured</span>}</div><Link to={`/product/${product.$id}`} className="mt-3 block"><h3 className="font-semibold">{product.name}</h3><div className="mt-1 flex items-center gap-2"><span className="font-bold">{money(product.price)}</span>{product.compare_at_price&&<span className="text-xs opacity-40 line-through">{money(product.compare_at_price)}</span>}</div></Link></article>;
+function ShopPage({products,categories,loading,wishlist,wish}:{products:Product[];categories:Category[];loading:boolean;wishlist:string[];wish:(id:string)=>void}){
+ const {slug}=useParams();const loc=useLocation();const [q,setQ]=useState(new URLSearchParams(loc.search).get("q")||"");const [sort,setSort]=useState("featured");const [category,setCategory]=useState(slug||"");
+ useEffect(()=>setCategory(slug||""),[slug]);
+ const list=useMemo(()=>products.filter(p=>(!category||p.category?.toLowerCase()===category.toLowerCase())&&(`${p.name} ${p.description||""} ${p.category||""}`.toLowerCase().includes(q.toLowerCase()))),[products,category,q]);
+ const sorted=[...list].sort((a,b)=>sort==="low"?a.price-b.price:sort==="high"?b.price-a.price:sort==="name"?a.name.localeCompare(b.name):Number(b.featured)-Number(a.featured));
+ return <section className="mx-auto max-w-[1440px] px-4 py-12 sm:px-8"><PageHeading eyebrow="The collection" title={category||"Shop all"} description="Find the pair that moves with you."/>
+  <div className="mb-7 grid gap-3 sm:grid-cols-[1fr_220px]"><label className="flex items-center gap-3 border border-black/10 bg-white px-4"><Search size={17} className="text-[#999]"/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search sneakers, brands, styles…" className="w-full py-3.5 text-sm outline-none"/></label><select value={sort} onChange={e=>setSort(e.target.value)} className="border border-black/10 bg-white px-4 py-3 text-xs"><option value="featured">Featured first</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="name">Name</option></select></div>
+  {categories.length>0&&<div className="mb-8 flex gap-2 overflow-x-auto pb-2"><button onClick={()=>setCategory("")} className={cn("shrink-0 border px-4 py-2 text-[10px] font-bold uppercase tracking-widest",!category?"border-black bg-black text-white":"border-black/15")}>All</button>{categories.map(c=><button key={c.$id} onClick={()=>setCategory(c.slug||c.name.toLowerCase())} className={cn("shrink-0 border px-4 py-2 text-[10px] font-bold uppercase tracking-widest",category===(c.slug||c.name.toLowerCase())?"border-black bg-black text-white":"border-black/15")}>{c.name}</button>)}</div>}
+  <div className="mb-4 text-[10px] uppercase tracking-widest text-[#888]">{loading?"Loading…":`${sorted.length} products`}</div>
+  {sorted.length?<div className="grid grid-cols-2 gap-x-3 gap-y-9 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4">{sorted.map(p=><ProductCard key={p.$id} p={p} wished={wishlist.includes(p.$id)} toggle={wish}/>)}</div>:<Empty title="No products found" body="Try another search or check back when the collection is updated." link="/shop" label="Clear filters"/>}
+ </section>
 }
-
-function HomePage({ products, loading, wishlist, toggleWish }: { products:Product[]; loading:boolean; wishlist:string[]; toggleWish:(id:string)=>void }) {
-  const featured = products.filter(p=>p.featured).slice(0,4);
-  const shown = featured.length ? featured : products.slice(0,4);
-  return <div>
-    <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 sm:pt-8"><div className="overflow-hidden rounded-[30px] bg-[#dfe9d9]"><div className="grid items-center gap-6 px-6 py-9 sm:px-12 sm:py-14 lg:grid-cols-[1fr_.9fr]"><div><span className="inline-flex rounded-full bg-white/80 px-3 py-1.5 text-[10px] font-bold tracking-[.18em] text-[#087443]">THE NEW SEASON EDIT</span><h1 className="mt-5 max-w-xl text-4xl font-black leading-[1.08] tracking-tight text-[#173321] sm:text-6xl">Find your stride.<br/><span className="text-[#087443]">Own every step.</span></h1><p className="mt-4 max-w-md text-sm leading-6 text-[#536b59] sm:text-base">Everyday essentials and standout footwear, selected for comfort, quality and confidence.</p><div className="mt-7 flex flex-wrap gap-3"><Link to="/shop" className="inline-flex items-center gap-2 rounded-full bg-[#087443] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#087443]/15">Shop collection <ArrowRight size={16}/></Link><Link to="/categories" className="rounded-full border border-[#9db39e] px-6 py-3.5 text-sm font-bold text-[#244a31]">Browse categories</Link></div><div className="mt-8 flex gap-7 text-xs text-[#617565]"><span><b className="block text-xl text-[#173321]">New</b> arrivals</span><span><b className="block text-xl text-[#173321]">Easy</b> shopping</span><span><b className="block text-xl text-[#173321]">Your</b> style</span></div></div><div className="relative mx-auto w-full max-w-md"><div className="aspect-square overflow-hidden rounded-[26px] bg-[#c8d8c1]">{shown[0]&&imageFor(shown[0])?<img src={imageFor(shown[0])} alt={shown[0].name} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center text-[#829780]"><ShoppingBag size={76} strokeWidth={1}/></div>}</div><div className="absolute -bottom-3 -left-3 rounded-2xl bg-white px-4 py-3 shadow-xl"><p className="text-[10px] uppercase tracking-widest text-[#829080]">Explore the collection</p><p className="font-bold text-[#173321]">Made to move</p></div></div></div></div></section>
-    <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6"><div className="mb-6 flex items-end justify-between"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#087443]">Discover</p><h2 className="mt-2 text-2xl font-extrabold sm:text-3xl">Shop by category</h2></div><Link to="/categories" className="text-sm font-bold text-[#087443]">View all <ArrowRight className="ml-1 inline" size={15}/></Link></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{["Sneakers","Casual","Sports","Formal"].map((c,i)=><Link key={c} to={`/category/${c.toLowerCase()}`} className="rounded-2xl bg-[#e6eee2] p-5 text-[#23432c] transition hover:-translate-y-1"><span className="text-[10px] font-bold uppercase tracking-widest text-[#6e8b70]">0{i+1}</span><h3 className="mt-6 text-lg font-bold">{c}</h3><span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold">Explore <ArrowRight size={13}/></span></Link>)}</div></section>
-    <section className="mx-auto max-w-7xl px-4 pb-8 sm:px-6"><div className="mb-6 flex items-end justify-between"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#087443]">Picked for you</p><h2 className="mt-2 text-2xl font-extrabold sm:text-3xl">Featured collection</h2></div><Link to="/shop" className="text-sm font-bold text-[#087443]">Shop all <ArrowRight className="ml-1 inline" size={15}/></Link></div>{loading?<div className="py-16 text-center text-sm opacity-50">Loading collection…</div>:shown.length?<div className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-6">{shown.map(p=><ProductCard key={p.$id} product={p} wished={wishlist.includes(p.$id)} toggleWish={toggleWish}/>)}</div>:<EmptyState title="Your collection is being prepared" body="Products added by the store owner will appear here." action="/shop" label="Explore shop"/>}</section>
-    <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6"><div className="grid gap-3 sm:grid-cols-3">{[{icon:Truck,title:"Delivery options",body:"Delivery details shown before you place an order."},{icon:ShieldCheck,title:"Shop with confidence",body:"Your order information stays connected to your order."},{icon:RotateCcw,title:"Customer support",body:"Help is available if you need assistance."}].map(x=><div key={x.title} className="flex gap-4 rounded-2xl bg-white p-5"><x.icon className="shrink-0 text-[#087443]" size={22}/><div><h3 className="text-sm font-bold">{x.title}</h3><p className="mt-1 text-xs leading-5 opacity-55">{x.body}</p></div></div>)}</div></section>
-  </div>;
+function CategoriesPage({categories,products}:{categories:Category[];products:Product[]}){
+ return <section className="mx-auto max-w-[1440px] px-4 py-12 sm:px-8"><PageHeading eyebrow="Discover" title="Categories" description="Explore the collection by style."/>
+ {categories.length?<div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{categories.map(c=>{const p=products.find(x=>x.category?.toLowerCase()===c.name.toLowerCase());return <Link key={c.$id} to={"/category/"+(c.slug||c.name.toLowerCase())} className="group relative aspect-[.95] overflow-hidden bg-[#e9e6e0]">{c.image_url?<img src={c.image_url} alt={c.name} className="h-full w-full object-cover transition duration-700 group-hover:scale-105"/>:p&&firstImage(p)?<img src={firstImage(p)} alt={c.name} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center"><Grid2X2 className="text-[#aaa]"/></div>}<div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"/><div className="absolute bottom-4 left-4 text-white"><h2 className="font-serif text-2xl">{c.name}</h2><p className="mt-1 text-[9px] uppercase tracking-widest">{products.filter(x=>x.category?.toLowerCase()===c.name.toLowerCase()).length} styles</p></div></Link>})}</div>:<Empty title="No categories yet" body="The store has not published its categories." link="/shop" label="Browse shop"/>}
+ </section>
 }
-
-function ShopPage({ products, loading, addToCart, wishlist, toggleWish }: {products:Product[];loading:boolean;addToCart:(p:Product,s?:string,c?:string)=>void;wishlist:string[];toggleWish:(id:string)=>void}) {
-  const {slug}=useParams(); const location=useLocation(); const [search,setSearch]=useState(new URLSearchParams(location.search).get("q")||""); const [sort,setSort]=useState("featured");
-  const filtered=useMemo(()=>products.filter(p=>(!slug||p.category?.toLowerCase()===slug.toLowerCase()||slug==="all")&&(`${p.name} ${p.description} ${p.category}`.toLowerCase().includes(search.toLowerCase()))),[products,slug,search]);
-  const sorted=[...filtered].sort((a,b)=>sort==="low"?a.price-b.price:sort==="high"?b.price-a.price:sort==="name"?a.name.localeCompare(b.name):(Number(b.featured)-Number(a.featured)));
-  return <section className="mx-auto max-w-7xl px-4 py-9 sm:px-6"><PageIntro eyebrow="The collection" title={slug?slug.charAt(0).toUpperCase()+slug.slice(1):"Shop all"} description="Browse the collection and find the pair that fits your style."/><div className="mb-6 flex flex-col gap-3 sm:flex-row"><div className="flex flex-1 items-center gap-2 rounded-full bg-white px-4 py-3"><Search size={17} className="opacity-40"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search products…" className="w-full bg-transparent text-sm outline-none"/></div><div className="flex items-center gap-2 rounded-full bg-white px-4 py-3"><SlidersHorizontal size={16} className="opacity-50"/><select value={sort} onChange={e=>setSort(e.target.value)} className="bg-transparent text-sm outline-none"><option value="featured">Featured first</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="name">Name</option></select></div></div>{loading?<div className="py-16 text-center opacity-50">Loading products…</div>:sorted.length?<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 sm:gap-6">{sorted.map(p=><ProductCard key={p.$id} product={p} wished={wishlist.includes(p.$id)} toggleWish={toggleWish}/>)}</div>:<EmptyState title="No products found" body="Try another search or check back when new products are added." action="/categories" label="Browse categories"/>}</section>;
+function ProductPage({products,add,wishlist,wish}:{products:Product[];add:(p:Product,s?:string,c?:string)=>void;wishlist:string[];wish:(id:string)=>void}){
+ const {id}=useParams();const p=products.find(x=>x.$id===id);const [image,setImage]=useState(0),[size,setSize]=useState(""),[color,setColor]=useState(""),[quantity,setQuantity]=useState(1),[added,setAdded]=useState(false);const navigate=useNavigate();
+ if(!p)return <section className="mx-auto max-w-3xl px-4 py-20"><Empty title="Product unavailable" body="This product may have been removed or is not currently available." link="/shop" label="Back to shop"/></section>;
+ const gallery=images(p),sizes=p.sizes?.split(",").map(x=>x.trim()).filter(Boolean)||[],colors=p.colors?.split(",").map(x=>x.trim()).filter(Boolean)||[];
+ const selectedSize=sizes.includes(size)?size:(sizes[0]||""),selectedColor=colors.includes(color)?color:(colors[0]||"");
+ const addAndGo=()=>{for(let i=0;i<quantity;i++)add(p,selectedSize,selectedColor);navigate("/cart")};
+ return <section className="mx-auto max-w-[1440px] px-4 py-7 sm:px-8"><Link to="/shop" className="mb-6 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-[#777]"><ArrowLeft size={15}/> Back to shop</Link><div className="grid gap-8 lg:grid-cols-[1.15fr_.85fr]">
+  <div><div className="relative aspect-[.95] overflow-hidden bg-[#eeece7] sm:aspect-[1.08]">{gallery[image]?<img src={gallery[image]} alt={p.name} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center text-[#aaa]"><Package size={55}/></div>}<button onClick={()=>wish(p.$id)} className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white"><Heart fill={wishlist.includes(p.$id)?"black":"none"}/></button></div>{gallery.length>1&&<div className="mt-3 grid grid-cols-5 gap-2">{gallery.map((src,i)=><button key={src} onClick={()=>setImage(i)} className={cn("aspect-square overflow-hidden border",image===i?"border-black":"border-transparent")}><img src={src} className="h-full w-full object-cover" alt={p.name+" view "+(i+1)}/></button>)}</div>}</div>
+  <div className="lg:sticky lg:top-28 lg:h-fit lg:py-10"><Eyebrow>{p.category||"Footwear"}</Eyebrow><h1 className="mt-3 font-serif text-4xl leading-tight sm:text-5xl">{p.name}</h1><div className="mt-4 text-xl font-semibold">{money(p.price)}{p.compare_at_price&&<span className="ml-3 text-sm text-[#999] line-through">{money(p.compare_at_price)}</span>}</div><p className="mt-5 text-sm leading-7 text-[#777]">{p.description||"Product description will be updated by the store."}</p>
+   <div className="mt-8"><div className="mb-3 flex justify-between"><h3 className="text-[10px] font-bold uppercase tracking-widest">Select size</h3><span className="text-[10px] text-[#888]">Size options</span></div>{sizes.length?<div className="flex flex-wrap gap-2">{sizes.map(s=><button key={s} onClick={()=>setSize(s)} className={cn("h-11 min-w-11 border px-3 text-xs",selectedSize===s?"border-black bg-black text-white":"border-black/15 bg-white")}>{s}</button>)}</div>:<p className="text-xs text-[#a36b37]">Size options are not available yet.</p>}</div>
+   {colors.length>0&&<div className="mt-7"><h3 className="mb-3 text-[10px] font-bold uppercase tracking-widest">Colour</h3><div className="flex flex-wrap gap-2">{colors.map(c=><button key={c} onClick={()=>setColor(c)} className={cn("border px-4 py-2 text-xs",selectedColor===c?"border-black bg-black text-white":"border-black/15 bg-white")}>{c}</button>)}</div></div>}
+   <div className="mt-8 flex gap-3"><div className="flex items-center border border-black/15"><button onClick={()=>setQuantity(Math.max(1,quantity-1))} className="px-3"><Minus size={15}/></button><span className="min-w-8 text-center text-sm">{quantity}</span><button onClick={()=>setQuantity(Math.min(10,quantity+1))} className="px-3"><Plus size={15}/></button></div><button disabled={!selectedSize||!p.stock||p.stock<1} onClick={()=>{for(let i=0;i<quantity;i++)add(p,selectedSize,selectedColor);setAdded(true)}} className="flex flex-1 items-center justify-center gap-2 bg-black px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-white disabled:opacity-35"><ShoppingBag size={16}/>{added?"Added to bag":"Add to cart"}</button></div><button disabled={!selectedSize||!p.stock||p.stock<1} onClick={addAndGo} className="mt-3 w-full border border-black bg-transparent px-5 py-4 text-[10px] font-bold uppercase tracking-widest disabled:opacity-35">Buy now</button>
+   <div className="mt-8 grid grid-cols-2 gap-4 border-t border-black/10 pt-6 text-xs text-[#777]"><span className="flex gap-2"><Truck size={16}/> Delivery at checkout</span><span className="flex gap-2"><RotateCcw size={16}/> Customer support</span></div>
+  </div></div></section>
 }
-
-function CategoriesPage({categories,products}:{categories:Category[];products:Product[]}) {
-  return <section className="mx-auto max-w-7xl px-4 py-9 sm:px-6">
-    <PageIntro eyebrow="Explore" title="Categories" description="Find exactly what you're looking for."/>
-    {categories.length ? <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{categories.map(c=>{const p=products.find(x=>x.category?.toLowerCase()===c.name.toLowerCase());return <Link key={c.$id} to={`/category/${c.slug}`} className="group overflow-hidden rounded-3xl bg-[#e4ecdf]"><div className="aspect-[4/3] bg-[#d2dfcd]">{c.image_url?<img src={c.image_url} alt={c.name} className="h-full w-full object-cover"/>:p&&imageFor(p)?<img src={imageFor(p)} alt={c.name} className="h-full w-full object-cover transition group-hover:scale-105"/>:<div className="grid h-full place-items-center text-[#829780]"><Grid2X2 size={35}/></div>}</div><div className="flex items-center justify-between p-4 text-[#193a25]"><div><h3 className="font-bold">{c.name}</h3><p className="mt-1 text-xs opacity-60">{products.filter(x=>x.category?.toLowerCase()===c.name.toLowerCase()).length} products</p></div><ArrowRight size={18}/></div></Link>})}</div> : <EmptyState title="Categories will appear here" body="The store owner has not added any categories yet." action="/shop" label="Browse products"/>}
-  </section>;
+function CartPage({cart,qty,remove}:{cart:CartLine[];qty:(id:string,s:string,c:string,d:number)=>void;remove:(id:string,s:string,c:string)=>void}){
+ const subtotal=cart.reduce((n,x)=>n+x.product.price*x.quantity,0);
+ return <section className="mx-auto max-w-[1200px] px-4 py-12 sm:px-8"><PageHeading eyebrow="Your selection" title={`Your cart (${cart.reduce((n,x)=>n+x.quantity,0)})`} description="Review your pairs before moving to checkout."/>
+  {cart.length?<div className="grid gap-8 lg:grid-cols-[1fr_350px]"><div className="space-y-3">{cart.map(x=><div key={x.product.$id+x.size+x.color} className="flex gap-4 border-b border-black/10 py-4"><div className="h-28 w-24 shrink-0 bg-[#eeece7]">{firstImage(x.product)&&<img src={firstImage(x.product)} className="h-full w-full object-cover" alt={x.product.name}/>}</div><div className="min-w-0 flex-1"><div className="flex justify-between gap-2"><div><h3 className="text-sm font-semibold">{x.product.name}</h3><p className="mt-1 text-xs text-[#888]">Size {x.size}{x.color?" · "+x.color:""}</p></div><button onClick={()=>remove(x.product.$id,x.size,x.color)} aria-label="Remove" className="text-[#888]"><Trash2 size={16}/></button></div><div className="mt-6 flex items-center justify-between"><b className="text-sm">{money(x.product.price*x.quantity)}</b><div className="flex items-center gap-4 border border-black/10 px-2 py-1"><button onClick={()=>qty(x.product.$id,x.size,x.color,-1)}><Minus size={13}/></button><span className="text-xs">{x.quantity}</span><button onClick={()=>qty(x.product.$id,x.size,x.color,1)}><Plus size={13}/></button></div></div></div></div>)}</div><aside className="h-fit bg-white p-6"><h2 className="font-serif text-2xl">Order summary</h2><div className="mt-6 flex justify-between text-sm"><span className="text-[#888]">Subtotal</span><b>{money(subtotal)}</b></div><div className="mt-3 flex justify-between text-sm"><span className="text-[#888]">Delivery</span><span className="text-xs text-[#888]">Confirmed by store</span></div><div className="my-5 border-t border-black/10"/><div className="flex justify-between"><b>Total before delivery</b><b>{money(subtotal)}</b></div><Link to="/checkout" className="mt-7 block bg-black px-5 py-4 text-center text-[10px] font-bold uppercase tracking-widest text-white">Continue to checkout <ArrowRight className="ml-2 inline" size={14}/></Link><p className="mt-3 text-center text-[10px] text-[#999]">No payment is taken in the demo checkout.</p></aside></div>:<Empty title="Your cart is empty" body="Find something you love and add it to your bag." link="/shop" label="Explore collection"/>}
+ </section>
 }
-function ProductPage({products,addToCart,wishlist,toggleWish}:{products:Product[];addToCart:(p:Product,s?:string,c?:string)=>void;wishlist:string[];toggleWish:(id:string)=>void}) {
-  const {id}=useParams(); const navigate=useNavigate(); const p=products.find(x=>x.$id===id); const [size,setSize]=useState(""); const [color,setColor]=useState(""); const [added,setAdded]=useState(false);
-  if(!p) return <section className="mx-auto max-w-4xl px-4 py-20 text-center"><PageIntro eyebrow="Product" title="Product not found"/><Link to="/shop" className="rounded-full bg-[#087443] px-6 py-3 text-white">Back to shop</Link></section>;
-  const sizes=p.sizes?.split(",").map(x=>x.trim()).filter(Boolean)||[];
-  const colors=p.colors?.split(",").map(x=>x.trim()).filter(Boolean)||[];
-  const selectedSize=sizes.includes(size)?size:(sizes[0]||"");
-  const selectedColor=colors.includes(color)?color:(colors[0]||"");
-  return <section className="mx-auto max-w-6xl px-4 py-7 sm:px-6"><button onClick={()=>navigate(-1)} className="mb-5 inline-flex items-center gap-2 text-sm font-semibold opacity-60"><ArrowLeft size={16}/> Back</button><div className="grid gap-7 md:grid-cols-2"><div className="overflow-hidden rounded-[28px] bg-[#e4ecdf]">{imageFor(p)?<img src={imageFor(p)} alt={p.name} className="aspect-square w-full object-cover"/>:<div className="grid aspect-square place-items-center text-[#829780]"><Package size={60}/></div>}</div><div className="py-2"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#087443]">{p.category||"Collection"}</p><h1 className="mt-2 text-3xl font-extrabold">{p.name}</h1></div><button onClick={()=>toggleWish(p.$id)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white"><Heart size={19} fill={wishlist.includes(p.$id)?"#087443":"none"} className={wishlist.includes(p.$id)?"text-[#087443]":""}/></button></div><p className="mt-4 text-2xl font-extrabold">{money(p.price)}</p>{p.compare_at_price&&<p className="text-sm opacity-45 line-through">{money(p.compare_at_price)}</p>}<p className="mt-5 text-sm leading-7 opacity-65">{p.description||"Product details have not been provided yet."}</p><div className="mt-7"><div className="mb-3 flex justify-between"><h3 className="text-sm font-bold">Select size</h3><button className="text-xs font-semibold text-[#087443]">Size guide</button></div>{sizes.length?<div className="flex flex-wrap gap-2">{sizes.map(s=><button key={s} onClick={()=>setSize(s)} className={`h-10 min-w-10 rounded-full border px-3 text-xs font-bold ${selectedSize===s?"border-[#087443] bg-[#087443] text-white":"border-black/10 bg-white"}`}>{s}</button>)}</div>:<p className="text-xs text-amber-700">Sizes have not been configured for this product yet.</p>}</div>{colors.length>0&&<div className="mt-6"><h3 className="mb-3 text-sm font-bold">Colour</h3><div className="flex flex-wrap gap-2">{colors.map(c=><button key={c} onClick={()=>setColor(c)} className={`rounded-full border px-4 py-2 text-xs font-semibold ${selectedColor===c?"border-[#087443] bg-[#e4ecdf] text-[#087443]":"border-black/10 bg-white"}`}>{c}</button>)}</div></div>}<div className="mt-8 grid gap-3 sm:grid-cols-2"><button onClick={()=>{addToCart(p,selectedSize,selectedColor);setAdded(true);}} disabled={!selectedSize} className="rounded-full bg-[#dfe9d9] px-6 py-4 text-sm font-bold text-[#173b25] disabled:opacity-40">{added?"Added to cart ✓":"Add to cart"}</button><button onClick={()=>{addToCart(p,selectedSize,selectedColor);navigate("/cart");}} disabled={!selectedSize} className="rounded-full bg-[#087443] px-6 py-4 text-sm font-bold text-white disabled:opacity-40">Buy now</button></div><div className="mt-7 grid grid-cols-2 gap-3 text-xs opacity-60"><span className="flex items-center gap-2"><Truck size={16}/> Delivery details at checkout</span><span className="flex items-center gap-2"><RotateCcw size={16}/> Returns support</span></div></div></div></section>;
+function CheckoutPage({cart,clear}:{cart:CartLine[];clear:()=>void}){
+ const [details,setDetails]=useState({name:"",email:"",phone:"",address:"",city:"",state:""}),[busy,setBusy]=useState(false),[error,setError]=useState(""),[placed,setPlaced]=useState<any>(null);const subtotal=cart.reduce((n,x)=>n+x.product.price*x.quantity,0);const change=(k:string,v:string)=>setDetails(d=>({...d,[k]:v}));
+ const submit=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError("");try{const ex=await functions.createExecution({functionId:STRIDE_ORDERS_FUNCTION_ID,body:JSON.stringify({customer:details,items:cart.map(x=>({productId:x.product.$id,quantity:x.quantity,size:x.size,color:x.color})),paymentMethod:"demo"}),async:false,method:"POST",path:"/orders"});const data=JSON.parse(ex.responseBody||"{}");if(ex.statusCode<200||ex.statusCode>=300||!data.success)throw new Error(data.error||"Could not place order.");setPlaced(data.order);clear();}catch(e:any){setError(e?.message||"Checkout unavailable.");}finally{setBusy(false)}};
+ if(placed)return <section className="mx-auto max-w-xl px-4 py-20 text-center"><div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#e6e1d8]"><Check/></div><Eyebrow>Order received</Eyebrow><h1 className="mt-3 font-serif text-4xl">Thank you.</h1><p className="mt-3 text-sm leading-6 text-[#777]">Your order is recorded. Payment is in demo mode; no money has been collected.</p><div className="mt-7 bg-white p-6 text-left"><p className="text-[10px] uppercase tracking-widest text-[#999]">Order reference</p><b className="mt-2 block text-2xl">{placed.orderNumber}</b><div className="mt-5 flex justify-between text-sm"><span>Total</span><b>{money(placed.total)}</b></div><div className="mt-2 flex justify-between text-sm"><span>Payment</span><b>Pending (demo)</b></div></div><Link to="/track-order" className="mt-6 inline-flex bg-black px-7 py-4 text-[10px] font-bold uppercase tracking-widest text-white">Track order</Link></section>;
+ return <section className="mx-auto max-w-[1100px] px-4 py-12 sm:px-8"><PageHeading eyebrow="Secure checkout" title="Delivery details" description="No account required. Complete your delivery information to place an order."/>
+ {cart.length?<div className="grid gap-8 lg:grid-cols-[1fr_340px]"><form onSubmit={submit} className="bg-white p-5 sm:p-8"><h2 className="mb-5 font-serif text-2xl">Where should we deliver?</h2><div className="grid gap-4 sm:grid-cols-2">{([[ "name","Full name","text"],["phone","Phone number","tel"],["email","Email address","email"],["city","City","text"],["state","State","text"]] as const).map(([k,l,t])=><label key={k} className="grid gap-2 text-[10px] font-bold uppercase tracking-widest">{l}<input required={k!=="email"} type={t} value={(details as any)[k]} onChange={e=>change(k,e.target.value)} className="border border-black/15 bg-[#faf9f6] px-4 py-3 text-sm font-normal normal-case tracking-normal outline-none focus:border-black"/></label>)}<label className="grid gap-2 text-[10px] font-bold uppercase tracking-widest sm:col-span-2">Street address<textarea required rows={3} value={details.address} onChange={e=>change("address",e.target.value)} className="border border-black/15 bg-[#faf9f6] px-4 py-3 text-sm font-normal normal-case tracking-normal outline-none focus:border-black"/></label></div><h2 className="mb-3 mt-8 font-serif text-2xl">Payment</h2><div className="border border-black/10 bg-[#faf9f6] p-4"><p className="text-sm font-semibold">Demo payment workflow</p><p className="mt-1 text-xs leading-5 text-[#888]">Payment is not connected. Your order will be recorded as pending and no charge will be made.</p></div>{error&&<p className="mt-4 bg-red-50 p-3 text-sm text-red-700">{error}</p>}<button disabled={busy||!cart.length} className="mt-6 w-full bg-black px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-white disabled:opacity-40">{busy?"Placing order…":"Place order"}</button></form><aside className="h-fit bg-white p-6"><h2 className="font-serif text-2xl">Your order</h2>{cart.map(x=><div key={x.product.$id+x.size+x.color} className="mt-4 flex justify-between gap-3 text-sm"><span>{x.product.name} × {x.quantity}<small className="block text-[#999]">Size {x.size}</small></span><b>{money(x.product.price*x.quantity)}</b></div>)}<div className="my-5 border-t border-black/10"/><div className="flex justify-between font-bold"><span>Subtotal</span><span>{money(subtotal)}</span></div><p className="mt-2 text-xs text-[#999]">Delivery is confirmed by the store.</p></aside></div>:<Empty title="Your cart is empty" body="Add a product before checking out." link="/shop" label="Browse collection"/>}
+ </section>
 }
-
-function CartPage({cart,updateQuantity,remove}:{cart:CartLine[];updateQuantity:(id:string,s:string,c:string,d:number)=>void;remove:(id:string,s:string,c:string)=>void}) {
-  const subtotal=cart.reduce((n,x)=>n+x.product.price*x.quantity,0);
-  return <section className="mx-auto max-w-5xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Your bag" title="Shopping cart" description="Review your selections before continuing to checkout."/><div className="grid gap-6 lg:grid-cols-[1fr_340px]"><div className="space-y-3">{cart.length?cart.map(x=><div key={x.product.$id+x.size+x.color} className="flex gap-4 rounded-3xl bg-white p-3 sm:p-4"><div className="h-28 w-24 shrink-0 overflow-hidden rounded-2xl bg-[#e4ecdf]">{imageFor(x.product)&&<img src={imageFor(x.product)} alt={x.product.name} className="h-full w-full object-cover"/>}</div><div className="min-w-0 flex-1 py-1"><div className="flex justify-between gap-2"><div><h3 className="font-bold">{x.product.name}</h3><p className="mt-1 text-xs opacity-55">Size {x.size} · {x.color}</p></div><button onClick={()=>remove(x.product.$id,x.size,x.color)} aria-label="Remove item" className="text-xs opacity-45">Remove</button></div><div className="mt-4 flex items-center justify-between"><span className="font-bold">{money(x.product.price*x.quantity)}</span><div className="flex items-center gap-3 rounded-full bg-[#f0f4ed] px-2 py-1"><button onClick={()=>updateQuantity(x.product.$id,x.size,x.color,-1)}><Minus size={14}/></button><span className="text-xs font-bold">{x.quantity}</span><button onClick={()=>updateQuantity(x.product.$id,x.size,x.color,1)}><Plus size={14}/></button></div></div></div></div>):<EmptyState title="Your cart is empty" body="Browse the collection and add something you love." action="/shop" label="Start shopping"/>}</div><aside className="h-fit rounded-3xl bg-white p-6"><h2 className="text-lg font-extrabold">Order summary</h2><div className="mt-5 flex justify-between text-sm"><span className="opacity-55">Subtotal</span><b>{money(subtotal)}</b></div><div className="mt-3 flex justify-between text-sm"><span className="opacity-55">Delivery</span><span className="text-xs opacity-55">Calculated next</span></div><div className="my-5 border-t border-black/10"/><div className="flex justify-between"><b>Total</b><b className="text-lg">{money(subtotal)}</b></div><Link to={cart.length?"/checkout":"/shop"} className={`mt-6 block rounded-full px-5 py-4 text-center text-sm font-bold text-white ${cart.length?"bg-[#087443]":"bg-[#9aaa9c]"}`}>Continue to checkout</Link><p className="mt-3 text-center text-[11px] opacity-45">No payment is taken at this stage.</p></aside></div></section>;
-}
-
-function CheckoutPage({cart,clearCart}:{cart:CartLine[];clearCart:()=>void}) {
-  const [details,setDetails]=useState({name:"",email:"",phone:"",address:"",city:"",state:""});
-  const [paymentMethod,setPaymentMethod]=useState("demo");
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState("");
-  const [placed,setPlaced]=useState<any>(null);
-  const subtotal=cart.reduce((n,x)=>n+x.product.price*x.quantity,0);
-  const change=(key:string,value:string)=>setDetails(d=>({...d,[key]:value}));
-  const submit=async(e:FormEvent)=>{
-    e.preventDefault(); setBusy(true); setError("");
-    try {
-      const execution=await functions.createExecution({
-        functionId:STRIDE_ORDERS_FUNCTION_ID,
-        body:JSON.stringify({customer:details,items:cart.map(x=>({productId:x.product.$id,quantity:x.quantity,size:x.size,color:x.color})),paymentMethod}),
-        async:false,
-        method:"POST",
-        path:"/orders"
-      });
-      const payload=JSON.parse(execution.responseBody||"{}");
-      if(execution.statusCode<200||execution.statusCode>=300||!payload.success) throw new Error(payload.error||"We could not place your order. Please try again.");
-      setPlaced(payload.order); clearCart();
-    } catch(err:any) { setError(err?.message||"Checkout is temporarily unavailable."); }
-    finally { setBusy(false); }
-  };
-  if(placed)return <section className="mx-auto max-w-xl px-4 py-20 text-center">
-    <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#dfe9d9] text-[#087443]"><Check size={30}/></div>
-    <p className="mt-5 text-xs font-bold uppercase tracking-[.2em] text-[#087443]">Order confirmed</p>
-    <h1 className="mt-2 text-3xl font-extrabold">Thank you for shopping with STRIDE</h1>
-    <p className="mt-3 text-sm leading-6 opacity-60">Your order has been saved. Payment is in demo mode and no money has been collected.</p>
-    <div className="mt-7 rounded-3xl bg-white p-6 text-left">
-      <p className="text-xs opacity-50">Your order reference</p><p className="mt-1 text-2xl font-black">{placed.orderNumber}</p>
-      <div className="mt-5 flex justify-between text-sm"><span>Order total</span><b>{money(placed.total)}</b></div>
-      <div className="mt-2 flex justify-between text-sm"><span>Payment status</span><b className="text-amber-600">Pending (demo)</b></div>
-      <div className="mt-2 flex justify-between text-sm"><span>Order status</span><b>{placed.orderStatus}</b></div>
-    </div>
-    <Link to="/track-order" className="mt-6 inline-flex rounded-full bg-[#087443] px-7 py-3.5 text-sm font-bold text-white">Track your order</Link>
-  </section>;
-  return <section className="mx-auto max-w-5xl px-4 py-9 sm:px-6">
-    <PageIntro eyebrow="Almost there" title="Guest checkout" description="No account required. Add your delivery details and place your order."/>
-    <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-      <form onSubmit={submit} className="rounded-3xl bg-white p-5 sm:p-7">
-        <h2 className="mb-5 text-lg font-extrabold">Delivery information</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {([["name","Full name"],["phone","Phone number"],["email","Email address"],["city","City"],["state","State"]] as const).map(([key,label])=><label key={key} className="grid gap-2 text-xs font-semibold">{label}<input required={key!=="email"} type={key==="email"?"email":"text"} value={details[key]} onChange={e=>change(key,e.target.value)} className="rounded-xl border border-black/10 bg-[#f8faf6] px-4 py-3 text-sm outline-none focus:border-[#087443]"/></label>)}
-          <label className="grid gap-2 text-xs font-semibold sm:col-span-2">Delivery address<textarea required rows={3} value={details.address} onChange={e=>change("address",e.target.value)} className="rounded-xl border border-black/10 bg-[#f8faf6] px-4 py-3 text-sm outline-none focus:border-[#087443]"/></label>
-        </div>
-        <h2 className="mb-3 mt-7 text-lg font-extrabold">Payment</h2>
-        <div className="rounded-2xl border border-[#b7d0b8] bg-[#f3f8ef] p-4">
-          <label className="flex cursor-pointer items-start gap-3"><input type="radio" name="payment" checked={paymentMethod==="demo"} onChange={()=>setPaymentMethod("demo")} className="mt-1 accent-[#087443]"/><span><b className="text-sm">Demo payment workflow</b><span className="mt-1 block text-xs leading-5 opacity-60">Payment is not connected yet. This will create an order with payment marked as pending. No charge will be made.</span></span></label>
-        </div>
-        {error&&<p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
-        <button disabled={!cart.length||busy} className="mt-6 w-full rounded-full bg-[#087443] px-6 py-4 text-sm font-bold text-white disabled:opacity-40">{busy?"Placing order…":"Place order"}</button>
-      </form>
-      <aside className="h-fit rounded-3xl bg-white p-6"><h2 className="font-extrabold">Your order</h2>
-        {cart.map(x=><div key={x.product.$id+x.size+x.color} className="mt-4 flex justify-between gap-3 text-sm"><span className="min-w-0">{x.product.name} × {x.quantity}<small className="block opacity-50">Size {x.size} · {x.color}</small></span><b className="shrink-0">{money(x.product.price*x.quantity)}</b></div>)}
-        <div className="my-5 border-t border-black/10"/><div className="flex justify-between font-bold"><span>Subtotal</span><span>{money(subtotal)}</span></div><p className="mt-2 text-xs opacity-50">Delivery fee is confirmed by the store during order processing.</p>
-      </aside>
-    </div>
-  </section>;
-}
-
-function ProfilePage() {
-  const [email,setEmail]=useState(""); const [name,setName]=useState("");
-  return <section className="mx-auto max-w-3xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Your account" title="Profile" description="Manage your customer details and keep track of your shopping activity."/><div className="rounded-3xl bg-white p-6"><div className="flex items-center gap-4"><div className="grid h-16 w-16 place-items-center rounded-full bg-[#dfe9d9] text-[#087443]"><UserRound size={28}/></div><div><h2 className="font-bold">Welcome to STRIDE</h2><p className="text-xs opacity-50">Customer profile</p></div></div><div className="mt-7 grid gap-4"><label className="grid gap-2 text-xs font-semibold">Full name<input value={name} onChange={e=>setName(e.target.value)} placeholder="Your name" className="rounded-xl bg-[#f5f7f2] px-4 py-3 text-sm outline-none"/></label><label className="grid gap-2 text-xs font-semibold">Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" className="rounded-xl bg-[#f5f7f2] px-4 py-3 text-sm outline-none"/></label><p className="text-xs leading-5 opacity-50">Customer accounts and sign-in will be connected to Appwrite in the account phase.</p><Link to="/track-order" className="flex items-center justify-between rounded-xl bg-[#edf4e9] p-4 text-sm font-bold text-[#234b30]">My orders <ArrowRight size={17}/></Link><Link to="/wishlist" className="flex items-center justify-between rounded-xl bg-[#edf4e9] p-4 text-sm font-bold text-[#234b30]">My wishlist <Heart size={17}/></Link></div></div></section>;
-}
-
-function WishlistPage({products,toggleWish}:{products:Product[];toggleWish:(id:string)=>void}) {
-  return <section className="mx-auto max-w-7xl px-4 py-9 sm:px-6"><PageIntro eyebrow="Saved items" title="Your wishlist"/>{products.length?<div className="grid grid-cols-2 gap-4 sm:grid-cols-4">{products.map(p=><div key={p.$id}><ProductCard product={p} wished toggleWish={toggleWish}/><button onClick={()=>toggleWish(p.$id)} className="mt-2 text-xs font-bold text-[#087443]">Remove from wishlist</button></div>)}</div>:<EmptyState title="Nothing saved yet" body="Tap the heart on a product to save it here." action="/shop" label="Explore products"/>}</section>;
-}
-
-function TrackPage() {
-  const [reference,setReference]=useState(""); const [phone,setPhone]=useState("");
-  const [found,setFound]=useState<any>(null); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
-  const search=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setFound(null);setError("");
-    try {
-      const path="/track?orderNumber="+encodeURIComponent(reference.trim())+"&phone="+encodeURIComponent(phone.trim());
-      const execution=await functions.createExecution({functionId:STRIDE_ORDERS_FUNCTION_ID,body:"",async:false,method:"GET",path});
-      const payload=JSON.parse(execution.responseBody||"{}");
-      if(execution.statusCode<200||execution.statusCode>=300||!payload.success) throw new Error(payload.error||"Order not found.");
-      setFound(payload.order);
-    } catch(err:any) {setError(err?.message||"We couldn't find an order matching those details.");}
-    finally {setBusy(false);}
-  };
-  return <section className="mx-auto max-w-3xl px-4 py-9 sm:px-6">
-    <PageIntro eyebrow="Order updates" title="Track your order" description="Enter your order reference and the phone number used at checkout. No account is required."/>
-    <form onSubmit={search} className="grid gap-3 rounded-3xl bg-white p-5 sm:grid-cols-[1fr_1fr_auto]">
-      <input required value={reference} onChange={e=>setReference(e.target.value)} placeholder="Order reference (STR-…)" className="min-w-0 rounded-full bg-[#f4f7f1] px-5 py-3 text-sm outline-none"/>
-      <input required value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Checkout phone number" className="min-w-0 rounded-full bg-[#f4f7f1] px-5 py-3 text-sm outline-none"/>
-      <button disabled={busy} className="rounded-full bg-[#087443] px-7 py-3 text-sm font-bold text-white disabled:opacity-50">{busy?"Checking…":"Track order"}</button>
-    </form>
-    {error&&<p className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
-    {found&&<div className="mt-5 rounded-3xl bg-white p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs opacity-50">Order reference</p><h2 className="text-xl font-extrabold">{found.orderNumber}</h2></div><span className="rounded-full bg-[#e4f0e2] px-3 py-1 text-xs font-bold text-[#087443]">{found.orderStatus}</span></div>
-      <p className="mt-3 text-sm opacity-55">Placed {new Date(found.createdAt).toLocaleString()}</p>
-      <div className="mt-5 border-t border-black/10 pt-4">{(found.items||[]).map((x:any)=><div key={x.product_id} className="flex justify-between py-2 text-sm"><span>{x.name} × {x.quantity}<small className="block opacity-50">Size {x.size} · {x.color}</small></span><b>{money(x.line_total)}</b></div>)}</div>
-      <div className="mt-4 border-t border-black/10 pt-4 text-sm"><div className="flex justify-between"><span>Subtotal</span><b>{money(found.subtotal)}</b></div><div className="mt-2 flex justify-between"><span>Delivery</span><b>{money(found.deliveryFee)}</b></div><div className="mt-3 flex justify-between text-base font-extrabold"><span>Total</span><span>{money(found.total)}</span></div></div>
-      <div className="mt-5 rounded-2xl bg-[#f2f7ef] p-4 text-xs leading-5"><b>Payment:</b> {found.paymentStatus} (demo). {found.trackingNote}</div>
-    </div>}
-  </section>;
-}
-
-function EmptyState({title,body,action,label}:{title:string;body:string;action:string;label:string}) {
-  return <div className="rounded-3xl border border-dashed border-[#cbd8c8] bg-white/70 px-6 py-14 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-[#e7efe2] text-[#087443]"><ShoppingBag size={23}/></div><h3 className="mt-4 text-lg font-extrabold">{title}</h3><p className="mx-auto mt-2 max-w-sm text-sm leading-6 opacity-55">{body}</p><Link to={action} className="mt-6 inline-flex rounded-full bg-[#087443] px-6 py-3 text-sm font-bold text-white">{label}</Link></div>;
-}
-
+function FavoritesPage({products,wish}:{products:Product[];wish:(id:string)=>void}){return <section className="mx-auto max-w-[1440px] px-4 py-12 sm:px-8"><PageHeading eyebrow="Saved for later" title="Favorites"/>{products.length?<div className="grid grid-cols-2 gap-4 sm:grid-cols-4">{products.map(p=><div key={p.$id}><ProductCard p={p} wished toggle={wish}/><button onClick={()=>wish(p.$id)} className="mt-2 text-[10px] font-bold uppercase tracking-widest underline">Remove</button></div>)}</div>:<Empty title="No favorites yet" body="Save products with the heart icon and find them here." link="/shop" label="Explore collection"/>}</section>}
+function ProfilePage(){return <section className="mx-auto max-w-2xl px-4 py-12 sm:px-8"><PageHeading eyebrow="Your space" title="Your profile" description="Shop as a guest. You do not need an account to place or track an order."/><div className="bg-white p-6"><div className="flex items-center gap-4"><div className="grid h-14 w-14 place-items-center rounded-full bg-[#efede8]"><UserRound/></div><div><h2 className="font-serif text-2xl">Welcome to STRIDE</h2><p className="text-xs text-[#888]">Guest shopping</p></div></div><div className="mt-6 divide-y divide-black/10 border-y border-black/10">{[["Track an order","/track-order"],["Your favorites","/favorites"],["Continue shopping","/shop"]].map(([t,u])=><Link key={u} to={u} className="flex items-center justify-between py-4 text-sm">{t}<ArrowRight size={16}/></Link>)}</div></div></section>}
+function AboutPage(){return <section className="mx-auto max-w-[1200px] px-4 py-12 sm:px-8"><div className="relative overflow-hidden bg-[#d8d1c6] px-7 py-20 text-white sm:px-16"><div className="absolute inset-0 bg-gradient-to-r from-black/60 to-black/10"/><div className="relative max-w-xl"><Eyebrow>Our philosophy</Eyebrow><h1 className="mt-4 font-serif text-5xl sm:text-7xl">More than<br/>a store.</h1><p className="mt-5 max-w-md text-sm leading-7 text-white/80">STRIDE is built around personal style, everyday movement and finding the right pair for your journey.</p></div></div><div className="mx-auto max-w-2xl py-14 text-center"><Eyebrow>Our approach</Eyebrow><h2 className="mt-3 font-serif text-3xl">A considered collection.</h2><p className="mt-4 text-sm leading-7 text-[#777]">We believe great footwear should feel as good as it looks. Explore the collection, choose your fit and let every step speak for itself.</p><Link to="/shop" className="mt-7 inline-flex bg-black px-7 py-4 text-[10px] font-bold uppercase tracking-widest text-white">Discover STRIDE</Link></div></section>}
+function ContactPage(){return <section className="mx-auto max-w-3xl px-4 py-12 sm:px-8"><PageHeading eyebrow="We're here to help" title="Get in touch" description="For product questions, sizing, delivery or order support, contact the store team."/><div className="grid gap-3 sm:grid-cols-2"><a href="mailto:hello@stride.store" className="flex items-center gap-4 border border-black/10 bg-white p-5"><Mail/><span><b className="block text-sm">Email</b><small className="text-xs text-[#888]">Add the store's support email</small></span></a><Link to="/track-order" className="flex items-center gap-4 border border-black/10 bg-white p-5"><Package/><span><b className="block text-sm">Order tracking</b><small className="text-xs text-[#888]">Check an existing order</small></span></Link></div><p className="mt-5 text-xs leading-5 text-[#999]">The store's official phone number, email and social links should be configured before launch.</p></section>}
+function TrackPage(){const [ref,setRef]=useState(""),[phone,setPhone]=useState(""),[found,setFound]=useState<any>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);const search=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError("");setFound(null);try{const ex=await functions.createExecution({functionId:STRIDE_ORDERS_FUNCTION_ID,body:"",async:false,method:"GET",path:"/track?orderNumber="+encodeURIComponent(ref.trim())+"&phone="+encodeURIComponent(phone.trim())});const d=JSON.parse(ex.responseBody||"{}");if(ex.statusCode<200||ex.statusCode>=300||!d.success)throw new Error(d.error||"Order not found.");setFound(d.order)}catch(e:any){setError(e?.message||"Could not find order.")}finally{setBusy(false)}};return <section className="mx-auto max-w-2xl px-4 py-12 sm:px-8"><PageHeading eyebrow="Order updates" title="Track your order" description="Enter the order reference and phone number used at checkout. No account required."/><form onSubmit={search} className="grid gap-3 bg-white p-5"><input required value={ref} onChange={e=>setRef(e.target.value)} placeholder="Order reference" className="border border-black/10 px-4 py-3 text-sm"/><input required value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Checkout phone number" className="border border-black/10 px-4 py-3 text-sm"/><button disabled={busy} className="bg-black px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-white">{busy?"Checking…":"Find my order"}</button></form>{error&&<p className="mt-4 bg-red-50 p-4 text-sm text-red-700">{error}</p>}{found&&<div className="mt-5 bg-white p-6"><Eyebrow>Order found</Eyebrow><h2 className="mt-2 text-2xl font-bold">{found.orderNumber}</h2><p className="mt-2 text-sm text-[#888]">Status: {found.orderStatus}</p><p className="mt-2 text-sm">Total: {money(found.total)}</p><p className="mt-3 text-xs text-[#888]">{found.trackingNote}</p></div>}</section>}
+function NotFound(){return <section className="mx-auto max-w-2xl px-4 py-24 text-center"><Eyebrow>404</Eyebrow><h1 className="mt-3 font-serif text-5xl">Page not found.</h1><Link to="/" className="mt-7 inline-flex bg-black px-7 py-4 text-[10px] font-bold uppercase tracking-widest text-white">Back home</Link></section>}
+function Empty({title,body,link,label}:{title:string;body:string;link:string;label:string}){return <div className="border border-dashed border-[#d8d4cc] bg-white/60 px-6 py-16 text-center"><ShoppingBag className="mx-auto text-[#aaa]"/><h3 className="mt-4 font-serif text-2xl">{title}</h3><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#888]">{body}</p><Link to={link} className="mt-6 inline-flex bg-black px-6 py-3.5 text-[10px] font-bold uppercase tracking-widest text-white">{label}</Link></div>}
+function Footer(){return <footer className="bg-[#191919] px-5 py-14 text-white"><div className="mx-auto grid max-w-[1440px] gap-9 sm:grid-cols-2 lg:grid-cols-4"><div><div className="font-serif text-4xl">STRIDE.</div><p className="mt-3 max-w-xs text-xs leading-6 text-white/50">More than sneakers. A lifestyle. Find your next favourite pair.</p></div><div><h3 className="text-[10px] font-bold uppercase tracking-[.2em]">Explore</h3><div className="mt-4 grid gap-3 text-xs text-white/60"><Link to="/shop">Shop all</Link><Link to="/categories">Categories</Link><Link to="/favorites">Favorites</Link></div></div><div><h3 className="text-[10px] font-bold uppercase tracking-[.2em]">Customer care</h3><div className="mt-4 grid gap-3 text-xs text-white/60"><Link to="/track-order">Track order</Link><Link to="/contact">Contact</Link><Link to="/about">Our story</Link></div></div><div><h3 className="text-[10px] font-bold uppercase tracking-[.2em]">Shopping made simple</h3><p className="mt-4 text-xs leading-6 text-white/50">Guest checkout. Clear order updates. Support when you need it.</p></div></div><div className="mx-auto mt-12 max-w-[1440px] border-t border-white/10 pt-5 text-[9px] uppercase tracking-widest text-white/35">© {new Date().getFullYear()} STRIDE. All rights reserved.</div></footer>}
 export default App;
