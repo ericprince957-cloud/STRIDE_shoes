@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft, ArrowRight, Bell, Check, ChevronDown, Copy, Heart, Home, Menu, Minus, Package,
   Plus, Search, ShoppingBag, SlidersHorizontal, UserRound, X, Truck, ShieldCheck,
-  RotateCcw, MapPin, Instagram, Mail, Phone, Share2, Grid2X2, Star, Trash2
+  RotateCcw, MapPin, Instagram, Mail, Phone, Share2, Grid2X2, Star, Trash2, Sun, Moon
 } from "lucide-react";
 import { tables, Query, functions, STRIDE_ORDERS_FUNCTION_ID, STRIDE_DATABASE_ID, STRIDE_PRODUCTS_TABLE, STRIDE_CATEGORIES_TABLE } from "./lib/appwrite";
 
@@ -20,6 +20,8 @@ function App(){
  const [products,setProducts]=useState<Product[]>([]),[categories,setCategories]=useState<Category[]>([]);
  const [cart,setCart]=useState<CartLine[]>([]),[wishlist,setWishlist]=useState<string[]>([]);
  const [loading,setLoading]=useState(true),[menu,setMenu]=useState(false);
+ const [theme,setTheme]=useState<"light"|"dark">(()=>{try{return localStorage.getItem("stride-theme")==="dark"?"dark":"light"}catch{return "light"}});
+ useEffect(()=>{try{localStorage.setItem("stride-theme",theme)}catch{}},[theme]);
  useEffect(()=>{try{setCart(JSON.parse(localStorage.getItem("stride-cart")||"[]"));setWishlist(JSON.parse(localStorage.getItem("stride-wishlist")||"[]"));}catch{localStorage.removeItem("stride-cart");localStorage.removeItem("stride-wishlist");}},[]);
  useEffect(()=>{localStorage.setItem("stride-cart",JSON.stringify(cart));},[cart]);
  useEffect(()=>{localStorage.setItem("stride-wishlist",JSON.stringify(wishlist));},[wishlist]);
@@ -55,7 +57,7 @@ function App(){
  </div></BrowserRouter>
 }
 
-function Header({count,wishCount,menu,setMenu}:{count:number;wishCount:number;menu:boolean;setMenu:(v:boolean)=>void}){
+function Header({count,wishCount,menu,setMenu,theme,toggleTheme}:{count:number;wishCount:number;menu:boolean;setMenu:(v:boolean)=>void;theme:"light"|"dark";toggleTheme:()=>void}){
  const [search,setSearch]=useState("");const [searchOpen,setSearchOpen]=useState(false);const navigate=useNavigate();const location=useLocation();
  const submit=(e:FormEvent)=>{e.preventDefault();navigate("/shop?q="+encodeURIComponent(search));setSearchOpen(false);setMenu(false)};
  return <header className="sticky top-0 z-50 border-b border-black/5 bg-[#f7f6f2]/95 backdrop-blur-xl">
@@ -64,7 +66,7 @@ function Header({count,wishCount,menu,setMenu}:{count:number;wishCount:number;me
    <Link to="/" className="flex items-center gap-2"><span className="font-serif text-[36px] leading-none tracking-[-.12em]">S.</span><span className="hidden text-[11px] font-bold uppercase tracking-[.25em] sm:block">STRIDE</span></Link>
    <nav className="hidden items-center gap-8 md:flex">{[["/","Home"],["/shop","Shop"],["/categories","Categories"],["/about","Our story"],["/contact","Contact"]].map(([to,label])=><Link key={to} to={to} className={cn("text-[11px] font-bold uppercase tracking-[.16em] transition-colors hover:text-[#8a6d50]",location.pathname===to&&"text-[#8a6d50]")}>{label}</Link>)}</nav>
    <div className="flex items-center gap-1 sm:gap-3">
-    <button onClick={()=>setSearchOpen(!searchOpen)} className="grid h-10 w-10 place-items-center" aria-label="Search"><Search size={19}/></button>
+    <button onClick={toggleTheme} className="grid h-10 w-10 place-items-center rounded-full transition hover:bg-black/5 dark-toggle" aria-label={theme==="light"?"Switch to dark mode":"Switch to light mode"} title={theme==="light"?"Dark mode":"Light mode"}>{theme==="light"?<Moon size={18}/>:<Sun size={18}/>}</button>\n    <button onClick={()=>setSearchOpen(!searchOpen)} className="grid h-10 w-10 place-items-center" aria-label="Search"><Search size={19}/></button>
     <Link to="/favorites" className="relative grid h-10 w-10 place-items-center" aria-label="Favorites"><Heart size={19}/>{wishCount>0&&<i className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-black"/>}</Link>
     <Link to="/profile" className="hidden h-10 w-10 place-items-center sm:grid" aria-label="Profile"><UserRound size={19}/></Link>
     <Link to="/cart" className="relative grid h-10 w-10 place-items-center" aria-label="Cart"><ShoppingBag size={19}/>{count>0&&<span className="absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-black px-1 text-[9px] text-white">{count}</span>}</Link>
