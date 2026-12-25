@@ -34,8 +34,8 @@ function App(){
  const remove=(id:string,size:string,color:string)=>setCart(old=>old.filter(x=>!(x.product.$id===id&&x.size===size&&x.color===color)));
  const wish=(id:string)=>setWishlist(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
  const count=cart.reduce((n,x)=>n+x.quantity,0);
- return <BrowserRouter><div className="min-h-screen bg-[#f7f6f2] text-[#171717]">
-  <Header count={count} wishCount={wishlist.length} menu={menu} setMenu={setMenu}/>
+ return <BrowserRouter><div data-theme={theme} className="stride-app min-h-screen bg-[#f7f6f2] text-[#171717]">
+  <Header count={count} wishCount={wishlist.length} menu={menu} setMenu={setMenu} theme={theme} toggleTheme={()=>setTheme(t=>t==="light"?"dark":"light")}/>
   <main className="min-h-[70vh] pb-24 md:pb-0"><Routes>
    <Route path="/" element={<HomePage products={products} categories={categories} loading={loading} wishlist={wishlist} wish={wish}/>}/>
    <Route path="/shop" element={<ShopPage products={products} categories={categories} loading={loading} wishlist={wishlist} wish={wish}/>}/>
@@ -66,7 +66,8 @@ function Header({count,wishCount,menu,setMenu,theme,toggleTheme}:{count:number;w
    <Link to="/" className="flex items-center gap-2"><span className="font-serif text-[36px] leading-none tracking-[-.12em]">S.</span><span className="hidden text-[11px] font-bold uppercase tracking-[.25em] sm:block">STRIDE</span></Link>
    <nav className="hidden items-center gap-8 md:flex">{[["/","Home"],["/shop","Shop"],["/categories","Categories"],["/about","Our story"],["/contact","Contact"]].map(([to,label])=><Link key={to} to={to} className={cn("text-[11px] font-bold uppercase tracking-[.16em] transition-colors hover:text-[#8a6d50]",location.pathname===to&&"text-[#8a6d50]")}>{label}</Link>)}</nav>
    <div className="flex items-center gap-1 sm:gap-3">
-    <button onClick={toggleTheme} className="grid h-10 w-10 place-items-center rounded-full transition hover:bg-black/5 dark-toggle" aria-label={theme==="light"?"Switch to dark mode":"Switch to light mode"} title={theme==="light"?"Dark mode":"Light mode"}>{theme==="light"?<Moon size={18}/>:<Sun size={18}/>}</button>\n    <button onClick={()=>setSearchOpen(!searchOpen)} className="grid h-10 w-10 place-items-center" aria-label="Search"><Search size={19}/></button>
+    <button onClick={toggleTheme} className="grid h-10 w-10 place-items-center rounded-full transition hover:bg-black/5 dark-toggle" aria-label={theme==="light"?"Switch to dark mode":"Switch to light mode"} title={theme==="light"?"Dark mode":"Light mode"}>{theme==="light"?<Moon size={18}/>:<Sun size={18}/>}</button>\n    <button onClick={toggleTheme} className="dark-toggle grid h-10 w-10 place-items-center rounded-full transition hover:bg-black/5" aria-label={theme==="light"?"Switch to dark mode":"Switch to light mode"} title={theme==="light"?"Dark mode":"Light mode"}>{theme==="light"?<Moon size={18}/>:<Sun size={18}/>}</button>
+    <button onClick={()=>setSearchOpen(!searchOpen)} className="grid h-10 w-10 place-items-center" aria-label="Search"><Search size={19}/></button>
     <Link to="/favorites" className="relative grid h-10 w-10 place-items-center" aria-label="Favorites"><Heart size={19}/>{wishCount>0&&<i className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-black"/>}</Link>
     <Link to="/profile" className="hidden h-10 w-10 place-items-center sm:grid" aria-label="Profile"><UserRound size={19}/></Link>
     <Link to="/cart" className="relative grid h-10 w-10 place-items-center" aria-label="Cart"><ShoppingBag size={19}/>{count>0&&<span className="absolute right-0 top-0 grid h-4 min-w-4 place-items-center rounded-full bg-black px-1 text-[9px] text-white">{count}</span>}</Link>
